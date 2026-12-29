@@ -56,7 +56,8 @@ jobs:
 
 It needs a Linux runner with Docker and Java 21 or later; GitHub's have both. With one
 `src/main/resources/db/migration` folder there is nothing else to configure. It can also be a step
-of a job you already have.
+of a job you already have. In this repository, with two new migrations, it took between 12 and 23
+seconds, including the download of the PostgreSQL image.
 
 **Pull requests from forks.** This mode does not comment on them, because GitHub gives them a
 read-only token; the result stays in the job summary. If you receive them, use
@@ -149,7 +150,24 @@ through `PgPreview.builder()`.
 
 ## Tested on real projects
 
-Results on eight open source projects: being written.
+On 29 December 2026 every migration of eight open source projects was previewed as if it were a
+pull request on top of the earlier ones: **614 migrations and 2,364 statements**.
+
+| | |
+|---|---:|
+| Previews that finished | 614 of 614 |
+| Tables with changed rows that agree with an independent reader | 146 of 146 |
+| Changed rows attributed to their statement | 2,073 of 2,073 |
+| Runs that ended the same without watching | 614 of 614 |
+| Undo scripts verified on a copy | 613 of 614 |
+| Migrations that change rows, counting only the data the projects bring | 95 |
+| The same, adding the invented rows | 140 |
+| Migrations where some statement found no rows, and the report says so | 224 |
+
+Two things to read with care. The 95 migrations that change rows belong to a single project, because
+the others do not put data in their migrations. And these projects were used to find and fix faults
+of pgpreview: in the first run the undo worked in 570 of 606. The method, the projects and what squawk and
+eugene say about the same files are in [docs/evaluation.md](docs/evaluation.md).
 
 ## Personal data
 

@@ -142,6 +142,7 @@ final class Undoing {
     List<Item> columns = original.stream().filter(i -> i.kind() == Kind.COLUMN).toList();
     for (Change c : of(Kind.TABLE)) if (c.after() == null) createTable(c.before(), columns);
     List<Item> tighten = new ArrayList<>();
+    List<Item> identities = new ArrayList<>();
     for (Change c : of(Kind.COLUMN)) {
       Item b = c.before();
       if (b == null || removedTables.contains(b.parent())) continue;
@@ -150,6 +151,10 @@ final class Undoing {
         step("ALTER TABLE " + b.parent() + " ADD COLUMN " + b.name() + " " + (computed ? b.definition() : type(b.definition())));
         if (!computed) tighten.add(b);
       } else if (c.altered()) {
+        boolean counted = b.definition().contains(" AS IDENTITY");
+        boolean counts = c.after().definition().contains(" AS IDENTITY");
+        if (counts && !counted) step("ALTER TABLE " + b.parent() + " ALTER COLUMN " + b.name() + " DROP IDENTITY");
+        if (counted && !counts) identities.add(b);
         String was = type(b.definition());
         if (!was.equals(type(c.after().definition()))) {
           if (c.after().definition().contains(" DEFAULT ")) step("ALTER TABLE " + b.parent() + " ALTER COLUMN " + b.name() + " DROP DEFAULT");
@@ -210,6 +215,7 @@ final class Undoing {
       if (value.startsWith(" DEFAULT ")) step(at + " SET" + value);
       else if (value.isEmpty()) step(at + " DROP DEFAULT");
       if (notNull) step(at + " SET NOT NULL");
+      if (identities.contains(b)) step(at + " ADD" + value);
     }
     for (Change c : of(Kind.FUNCTION)) if (c.before() != null) step(c.before().definition());
     List<Item> constraints = new ArrayList<>();
