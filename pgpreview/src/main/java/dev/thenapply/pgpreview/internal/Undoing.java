@@ -39,7 +39,7 @@ final class Undoing {
     this.changes = changes;
   }
 
-  List<Step> write(List<TableRows> data, Map<String, String[]> sequences) {
+  List<Step> write(List<TableRows> data, Map<String, String[]> sequences, Map<String, String> renamedIdentities) {
     Set<String> addedTables = names(Kind.TABLE, false);
     Set<String> removedTables = names(Kind.TABLE, true);
 
@@ -244,6 +244,10 @@ final class Undoing {
     for (TableRows d : data) {
       if (d.before() != null && d.after() != null && d.before().kind() == 'm') step("REFRESH MATERIALIZED VIEW " + d.before().sql());
     }
+    // The table has already gone back to its schema, and its sequence with it.
+    renamedIdentities.forEach((now, was) -> {
+      if (!last(now).equals(last(was))) step("ALTER SEQUENCE " + schema(was) + "." + last(now) + " RENAME TO " + last(was));
+    });
     sequences.forEach((n, v) -> step("SELECT pg_catalog.setval(" + Db.literal(n) + ", " + v[0] + ", " + v[1] + ")"));
     return steps;
   }

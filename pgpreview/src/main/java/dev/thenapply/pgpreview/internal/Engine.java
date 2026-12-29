@@ -64,6 +64,8 @@ public final class Engine {
     Map<Long, Table> after;
     Map<String, String> sequencesBefore;
     Map<String, String> sequencesAfter;
+    /** Sequences of identity columns, which the schema does not list: name now and name before, if they were renamed. */
+    final Map<String, String> renamedIdentities = new LinkedHashMap<>();
     List<Schema.Item> schemaBefore;
     List<Schema.Item> schemaAfter;
     Watch watch;
@@ -250,6 +252,11 @@ public final class Engine {
         o.after = Tables.read(w, settings.historyTable());
         o.schemaAfter = Schema.read(w, settings.historyTable());
         o.sequencesAfter = sequenceValues(w);
+        var identities = identities(w);
+        identities(old).forEach((oid, name) -> {
+          String renamed = identities.get(oid);
+          if (renamed != null && !renamed.equals(name)) o.renamedIdentities.put(renamed, name);
+        });
         o.prints = prints(w, o.after);
         if (o.failure == null) replay(o, start, w, old, from);
       }
@@ -286,6 +293,13 @@ public final class Engine {
     for (var r : Db.query(c, "SELECT c.oid::regclass::text n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'S' AND n.nspname !~ '^pg_'")) {
       out.put(r.get("n"), Db.one(c, "SELECT last_value || ', ' || is_called FROM " + r.get("n")));
     }
+    return out;
+  }
+
+  private static Map<String, String> identities(Connection c) throws SQLException {
+    Map<String, String> out = new TreeMap<>();
+    for (var r : Db.query(c, "SELECT c.oid, c.oid::regclass::text n FROM pg_class c WHERE c.relkind = 'S' AND EXISTS (SELECT 1 FROM pg_depend d"
+        + " WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.refclassid = 'pg_class'::regclass AND d.deptype = 'i')")) out.put(r.get("oid"), r.get("n"));
     return out;
   }
 
@@ -463,9 +477,12 @@ public final class Engine {
     List<TableRows> data = new ArrayList<>();
     for (var e : o.rows.entrySet()) {
       Table before = o.before.get(e.getKey());
-      var changed = e.getValue().rows().stream().filter(r -> !Objects.equals(r.original, r.now)).toList();
-      rows += changed.size();
-      data.add(new TableRows(before, o.after.get(e.getKey()), changed));
+      Table after = o.after.get(e.getKey());
+      // If a column changed, a row that stays may look like one that goes back, and both are needed.
+      boolean all = before != null && after != null && before.key().isEmpty() && !before.shape().equals(after.shape());
+      var chosen = e.getValue().rows().stream().filter(r -> all || !Objects.equals(r.original, r.now)).toList();
+      rows += chosen.size();
+      data.add(new TableRows(before, after, chosen));
     }
     if (rows > UNDO_LIMIT) return new Undo(UndoStatus.NOT_CHECKED, List.of("More than " + UNDO_LIMIT + " rows changed."), List.of());
     Map<String, String[]> sequences = new LinkedHashMap<>();
@@ -474,7 +491,7 @@ public final class Engine {
     });
     List<Undoing.Step> steps;
     try {
-      steps = new Undoing(o.schemaBefore, Schema.diff(o.schemaBefore, o.schemaAfter)).write(data, sequences);
+      steps = new Undoing(o.schemaBefore, Schema.diff(o.schemaBefore, o.schemaAfter)).write(data, sequences, o.renamedIdentities);
     } catch (RuntimeException e) {
       return new Undo(UndoStatus.NOT_POSSIBLE, List.of("The undo script could not be written."), List.of());
     }
