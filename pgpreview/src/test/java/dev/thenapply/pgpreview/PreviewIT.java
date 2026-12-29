@@ -110,6 +110,16 @@ class PreviewIT {
         c("generated columns", "CREATE TABLE t (id int PRIMARY KEY, a int, g int GENERATED ALWAYS AS (a * 2) STORED, i int GENERATED ALWAYS AS IDENTITY); INSERT INTO t (id, a) VALUES (1, 1), (2, 2);", "UPDATE t SET a = 5 WHERE id = 1; DELETE FROM t WHERE id = 2; INSERT INTO t (id, a) VALUES (3, 3);"),
         c("objects", t, "CREATE VIEW w AS SELECT v FROM t; CREATE INDEX i ON t (v); CREATE TABLE n (id bigserial PRIMARY KEY, t int REFERENCES t); INSERT INTO n (t) VALUES (1); CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1'; ALTER TABLE t ADD CONSTRAINT short CHECK (length(v) < 9);"),
         c("changed objects", t + "CREATE VIEW w AS SELECT v FROM t; CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE INDEX i ON t (v);", "CREATE OR REPLACE VIEW w AS SELECT v, id FROM t; CREATE OR REPLACE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 2'; DROP INDEX i; ALTER TABLE t ALTER v SET DEFAULT 'q'; ALTER TABLE t ALTER v SET NOT NULL;"),
+        c("enum with one more value", "CREATE TYPE s AS ENUM ('on', 'off'); CREATE TABLE t (id int PRIMARY KEY, e s NOT NULL DEFAULT 'on', l s[], CHECK (e <> 'off' OR id > 0)); INSERT INTO t VALUES (1, 'on', '{on,off}'), (2, 'off', NULL); CREATE INDEX i ON t (id) WHERE e = 'on'; CREATE VIEW w AS SELECT id FROM t WHERE e = 'off';", "ALTER TYPE s ADD VALUE 'idle' BEFORE 'off'; UPDATE t SET l = NULL WHERE id = 1;"),
+        c("text becomes an enum", t, "CREATE TYPE s AS ENUM ('a', 'b', 'c'); ALTER TABLE t ALTER v TYPE s USING v::s; ALTER TABLE t ALTER v SET DEFAULT 'c';"),
+        c("views on views", t + "CREATE VIEW z AS SELECT id, v FROM t; CREATE VIEW a AS SELECT v FROM z; CREATE MATERIALIZED VIEW m AS SELECT v FROM a; CREATE UNIQUE INDEX mi ON m (v); COMMENT ON VIEW a IS 'x'; GRANT SELECT ON a TO PUBLIC;", "DROP MATERIALIZED VIEW m; DROP VIEW a; DROP VIEW z; ALTER TABLE t ALTER v TYPE varchar(20); CREATE VIEW z AS SELECT v, id FROM t; CREATE VIEW a WITH (security_barrier=true) AS SELECT upper(v) AS v FROM z; CREATE MATERIALIZED VIEW m AS SELECT v FROM a; CREATE INDEX mi ON m (v);"),
+        c("view that stays", t + "CREATE VIEW w AS SELECT v FROM t;", "DROP VIEW w; ALTER TABLE t ALTER v TYPE varchar(20); CREATE VIEW w AS SELECT v FROM t;"),
+        c("materialized view without data", t + "CREATE MATERIALIZED VIEW m AS SELECT v FROM t WITH NO DATA;", "UPDATE t SET v = 'x' WHERE id = 1; REFRESH MATERIALIZED VIEW m;"),
+        c("index made again", t + "CREATE INDEX i ON t (v);", "DROP INDEX i; CREATE UNIQUE INDEX i ON t (v, id);"),
+        c("check with a list", "CREATE TABLE t (id int PRIMARY KEY, s varchar(9), CONSTRAINT k CHECK (s IN ('a', 'b'))); INSERT INTO t VALUES (1, 'a');", "ALTER TABLE t DROP CONSTRAINT k; ALTER TABLE t ADD CONSTRAINT k CHECK (s IN ('a', 'b', 'c')); UPDATE t SET s = 'c';"),
+        c("privileges and comments", t + "GRANT SELECT ON t TO PUBLIC;", "CREATE TABLE n (id serial PRIMARY KEY); GRANT USAGE ON SEQUENCE n_id_seq TO PUBLIC; GRANT INSERT ON n, t TO PUBLIC; ALTER TABLE t ADD c int; COMMENT ON COLUMN t.c IS 'new'; COMMENT ON TABLE t IS 'old';"),
+        c("one takes the name of another", t + "CREATE TABLE u (id int PRIMARY KEY, v text); INSERT INTO u VALUES (7, 'u');", "ALTER TABLE t RENAME TO archive; ALTER TABLE u RENAME TO t; INSERT INTO archive SELECT * FROM t;"),
+        c("function used by a default", t, "CREATE FUNCTION f() RETURNS text LANGUAGE sql AS 'SELECT ''q''::text'; CREATE SEQUENCE q; ALTER TABLE t ALTER v SET DEFAULT f(); ALTER TABLE t ADD n int DEFAULT nextval('q');"),
         c("commits by itself", t, "CREATE INDEX CONCURRENTLY i ON t (v);"),
         c("own settings", t, "SET LOCAL lock_timeout = '2s'; SET ROLE NONE; UPDATE t SET v = 'x';"),
         c("other output settings", "CREATE TABLE t (id int PRIMARY KEY, d date, z timestamptz, i interval, b bytea); INSERT INTO t VALUES (1, '2026-02-01', '2026-02-01 10:00+00', '1 day', '\\x01');", "SET timezone = 'America/Lima'; SET bytea_output = 'escape'; ALTER TABLE t ADD n int DEFAULT 1; UPDATE t SET d = '2026-04-03', b = '\\x02';"),
@@ -130,7 +140,7 @@ class PreviewIT {
 
   @Test
   void saysWhenSomethingCannotBeUndone() {
-    var r = Project.with("CREATE TYPE mood AS ENUM ('ok');").add("ALTER TYPE mood ADD VALUE 'bad';").run();
+    var r = Project.with("CREATE TYPE mood AS (a int);").add("ALTER TYPE mood ADD ATTRIBUTE b int;").run();
     assertNull(r.failure());
     assertEquals(UndoStatus.NOT_POSSIBLE, r.undo().status());
     assertEquals(List.of("type mood is different"), r.undo().reasons());
@@ -149,6 +159,16 @@ class PreviewIT {
     var y = Project.with("CREATE TABLE book (id int PRIMARY KEY, status text NOT NULL CHECK (status IN ('free', 'lent')));").add("UPDATE book SET status = 'free' WHERE status = 'lent';").run();
     assertEquals(2, y.synthetic().tables().get(0).updated());
     assertTrue(Markdown.render(Redaction.standard().apply(y), "en", 60_000).contains("synthetic"));
+  }
+
+  /** The first try fails because "sample code 1" is not a uuid; the error says what it should be. */
+  @Test
+  void inventedTextsLearnTheirFormat() {
+    var r = Project.with("CREATE TABLE a (id int PRIMARY KEY, code text NOT NULL, kind text NOT NULL, day text NOT NULL);")
+        .add("CREATE TYPE sort AS ENUM ('big', 'small'); ALTER TABLE a ALTER code TYPE uuid USING code::uuid; ALTER TABLE a ALTER kind TYPE sort USING kind::sort; ALTER TABLE a ALTER day TYPE date USING day::date;").run();
+    assertNull(r.failure());
+    assertNotNull(r.synthetic());
+    assertNull(r.synthetic().failure(), () -> r.synthetic().failure().message());
   }
 
   @Test
@@ -198,6 +218,21 @@ class PreviewIT {
     assertFalse(Json.write(safe).contains("Drama"), "a seeded row was shown");
     var shown = new Redaction(Set.of("course.topics"), Set.of()).apply(r);
     assertTrue(Json.write(shown).contains("Drama"));
+  }
+
+  /** A key made of a short number is shown to tell rows apart, unless the column itself is personal. */
+  @Test
+  void shortNumbersAreHiddenToo() {
+    var p = Project.with("CREATE TABLE area (postcode int PRIMARY KEY, n int); CREATE TABLE box (id int PRIMARY KEY, n int); CREATE TABLE code (id int PRIMARY KEY, n int);")
+        .add("UPDATE area SET n = 0; UPDATE box SET n = 0; UPDATE code SET n = 0;")
+        .file("seed.sql", "INSERT INTO area VALUES (28013, 1); INSERT INTO box VALUES (31415, 27182); INSERT INTO code VALUES (16180, 1);");
+    var r = p.preview().seed(p.path("seed.sql")).build().run();
+    var report = new Redaction(Set.of(), Set.of("code.id")).apply(r);
+    String safe = Json.write(report) + Markdown.render(report, "en", 60_000);
+    assertFalse(safe.contains("28013"), "a postcode was shown");
+    assertFalse(safe.contains("27182"), "a seeded value was shown");
+    assertFalse(safe.contains("16180"), "a column on the hide list was shown");
+    assertTrue(safe.contains("31415"), "an ordinary key should stay");
   }
 
   @Test

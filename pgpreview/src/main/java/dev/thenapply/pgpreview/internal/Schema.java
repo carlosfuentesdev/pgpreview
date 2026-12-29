@@ -112,7 +112,7 @@ final class Schema {
   }
 
   private static String viewSql(String kind) {
-    return "SELECT c.oid, 0 s, '' p, c.oid::regclass::text n, pg_get_viewdef(c.oid) || COALESCE(' WITH (' || array_to_string(c.reloptions, ', ') || ')', '') d FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = '" + kind
+    return "SELECT c.oid, 0 s, '' p, c.oid::regclass::text n, pg_get_viewdef(c.oid) || COALESCE(' WITH (' || array_to_string(c.reloptions, ', ') || ')', '') || CASE WHEN c.relispopulated THEN '' ELSE ' WITH NO DATA' END d FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = '" + kind
         + "' AND " + USER_SCHEMA + notFromExtension("pg_class", "c.oid");
   }
 
@@ -166,6 +166,36 @@ final class Schema {
       if (c.kind() == Kind.TABLE || (c.before() != null && c.after() != null)) return true;
       return c.before() == null ? !added.contains(c.after().parent()) : !removed.contains(c.before().parent());
     }).toList();
+  }
+
+  /**
+   * PostgreSQL does not always print a definition the way it was given, so a constraint or an index
+   * created again can read differently and be the same. This does the same to the original ones, on
+   * a copy, and returns how they read then.
+   */
+  static List<Item> asCreatedAgain(Connection c, String history, List<Item> expected, List<Item> actual) throws SQLException {
+    Map<String, String> have = new LinkedHashMap<>();
+    actual.forEach(i -> have.put(i.path(), i.definition()));
+    List<Item> odd = expected.stream().filter(i -> i.kind() == Kind.CONSTRAINT || i.kind() == Kind.INDEX)
+        .filter(i -> have.containsKey(i.path()) && !have.get(i.path()).equals(i.definition())).toList();
+    if (odd.isEmpty()) return expected;
+    c.setAutoCommit(false);
+    try {
+      for (Item i : odd) {
+        if (i.kind() == Kind.CONSTRAINT) {
+          Db.exec(c, "ALTER TABLE " + i.parent() + " DROP CONSTRAINT " + i.name() + ", ADD CONSTRAINT " + i.name() + " " + i.definition());
+        } else {
+          Db.exec(c, "DROP INDEX " + i.name());
+          Db.exec(c, i.definition().replace(" ON ~ ", " ON " + i.parent() + " "));
+        }
+      }
+      return read(c, history);
+    } catch (SQLException e) {
+      return expected;
+    } finally {
+      c.rollback();
+      c.setAutoCommit(true);
+    }
   }
 
   /** Differences by name, for checking that an undone database is the same one again. */

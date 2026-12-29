@@ -74,6 +74,8 @@ final class Texts {
     add("synthetic", "With invented rows in %d empty table|With invented rows in %d empty tables", "Con filas inventadas en %d tabla vacía|Con filas inventadas en %d tablas vacías");
     add("syntheticFails", "With invented rows, the migration fails", "Con filas inventadas, la migración falla");
     add("syntheticNote", "These rows are synthetic. They only show the kind of effect to expect.", "Estas filas son sintéticas. Solo enseñan qué tipo de efecto cabe esperar.");
+    add("syntheticReal", "The invented rows are valid in today's tables, so real rows could make it fail in the same way.", "Las filas inventadas son válidas en las tablas de hoy, así que con filas reales podría fallar igual.");
+    add("syntheticFormat", "The invented text does not have the format that the migration expects, so this failure proves nothing.", "El texto inventado no tiene el formato que espera la migración, así que este fallo no prueba nada.");
     add("syntheticNothing", "Nothing changed with them either.", "Con ellas tampoco cambia nada.");
     add("example", "Example", "Ejemplo");
     add("deletedRows", "%d deleted row|%d deleted rows", "%d fila borrada|%d filas borradas");

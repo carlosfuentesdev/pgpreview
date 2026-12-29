@@ -236,7 +236,8 @@ public final class Markdown {
     if (y == null) return b.toString();
     b.append("\n\n<details><summary>").append(y.failure() != null ? "⚠ " + t.s("syntheticFails") : t.f("synthetic", y.filled())).append("</summary>\n\n").append(t.s("syntheticNote")).append("\n");
     if (y.failure() != null) {
-      b.append("\n> ").append(Escape.text(cap(y.failure().message(), 300))).append(at(y.failure().line())).append("\n");
+      b.append("\n> ").append(Escape.text(cap(y.failure().message(), 300))).append(at(y.failure().line())).append("\n\n")
+          .append(t.s(y.failure().message().contains("invalid input") ? "syntheticFormat" : "syntheticReal")).append("\n");
     } else if (y.tables().isEmpty()) {
       b.append("\n").append(t.s("syntheticNothing")).append("\n");
     } else {

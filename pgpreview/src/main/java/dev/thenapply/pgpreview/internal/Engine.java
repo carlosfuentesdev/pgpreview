@@ -502,7 +502,7 @@ public final class Engine {
             break;
           }
         } catch (SQLException e) {
-          String what = Sql.brief(x.sql(), 90).split(" (?:SET|VALUES) ")[0];
+          String what = Sql.brief(x.sql(), 90).split(" (?:SET|VALUES|WHERE|OVERRIDING) ")[0];
           reasons.add(what + ": " + String.valueOf(e.getMessage()).split("\n")[0].replaceFirst("^ERROR: ", ""));
           break;
         }
@@ -517,7 +517,8 @@ public final class Engine {
     try (Connection a = s.watcher("before"); Connection b = s.watcher("undone")) {
       Db.plainOutput(a, false);
       Db.plainOutput(b, false);
-      reasons.addAll(Schema.differences(Schema.read(a, settings.historyTable()), Schema.read(b, settings.historyTable())));
+      var undone = Schema.read(b, settings.historyTable());
+      reasons.addAll(Schema.differences(Schema.asCreatedAgain(a, settings.historyTable(), Schema.read(a, settings.historyTable()), undone), undone));
       var want = prints(a, Tables.read(a, settings.historyTable()));
       var have = prints(b, Tables.read(b, settings.historyTable()));
       want.forEach((t, p) -> {
@@ -531,14 +532,19 @@ public final class Engine {
   // ---- invented rows ---------------------------------------------------------------------------
 
   private Synthetic synthetic(Servers servers) throws SQLException {
-    try (Server s = servers.copy()) {
-      int filled;
-      try (Connection c = s.owner(Servers.DATABASE)) {
-        filled = new Filler(settings.historyTable()).fill(c, pendingText());
-        if (filled == 0) return null;
+    Filler filler = new Filler(settings.historyTable(), pendingText());
+    for (int attempt = 1; ; attempt++) {
+      try (Server s = servers.copy()) {
+        int filled;
+        try (Connection c = s.owner(Servers.DATABASE)) {
+          filled = filler.fill(c);
+          if (filled == 0) return null;
+        }
+        Observation o = observe(s, Map.of());
+        // A text that should have looked like a date or a number is our mistake: try again with one.
+        if (o.failure != null && attempt < 4 && filler.learn(o.failure.message())) continue;
+        return new Synthetic(filled, o.failure == null ? tables(o, Map.of(), true) : List.of(), o.failure);
       }
-      Observation o = observe(s, Map.of());
-      return new Synthetic(filled, o.failure == null ? tables(o, Map.of(), true) : List.of(), o.failure);
     }
   }
 
@@ -591,7 +597,8 @@ public final class Engine {
         e = Map.entry(entry.getKey(), merged(o, before, now));
         after = renumbered(before, now);
       }
-      if ((after == null ? before : after).kind() == 'm' && before != null && after != null) continue;
+      // What a materialized view holds is a copy of other rows; the view itself is in the schema.
+      if ((after == null ? before : after).kind() == 'm') continue;
       Set<Integer> shared = new HashSet<>();
       if (before != null && after != null) {
         shared.addAll(before.byNumber().keySet());

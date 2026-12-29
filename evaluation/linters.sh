@@ -11,9 +11,10 @@ ee38a487717de9e83555b1716741f18ecd7bb7023e91da6bc1985da2adae9122  bin/eugene
 SUMS
 chmod +x bin/*
 find "$@" -name 'V*__*.sql' | sort | while read -r f; do
-  s=$(bin/squawk --reporter json --pg-version 18 "$f" 2>/dev/null || true)
-  e=$(bin/eugene lint -f json "$f" 2>/dev/null || true)
-  jq -cn --arg f "$(basename "$f")" --arg s "$s" --arg e "$e" '{file: $f,
+  # Through files: some answers do not fit in an argument.
+  bin/squawk --reporter json --pg-version 18 "$f" > squawk.out 2>/dev/null || true
+  bin/eugene lint -f json "$f" > eugene.out 2>/dev/null || true
+  jq -cn --arg f "$(basename "$f")" --rawfile s squawk.out --rawfile e eugene.out '{file: $f,
     squawk: ($s | try (fromjson | map(.rule_name // .code) | unique) catch null),
     eugene: ($e | try ([fromjson | .. | objects | select(has("id")) | .id] | unique) catch null)}' >> "$out"
 done

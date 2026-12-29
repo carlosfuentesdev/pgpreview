@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Invents a few rows for the empty tables, so that a migration with nothing to work on shows what
@@ -24,15 +26,28 @@ final class Filler {
 
   private record ForeignKey(List<String> columns, List<List<String>> parents) {}
 
-  private final String history;
+  private static final Pattern REJECTED = Pattern.compile("invalid input (?:syntax for type|value for enum) ([^:]+): \"sample (.+) \\d+\"");
 
-  Filler(String history) {
+  private final String history;
+  private final String migration;
+  private final Map<String, List<String>> wanted;
+  /** Type that the migration expects inside a text column, by lower-case column name. */
+  private final Map<String, String> looks = new HashMap<>();
+
+  Filler(String history, String migration) {
     this.history = history;
+    this.migration = migration;
+    this.wanted = Sql.literals(migration);
+  }
+
+  /** Learns from an error what a text column should hold. Returns whether it is worth trying again. */
+  boolean learn(String error) {
+    Matcher m = REJECTED.matcher(error);
+    return m.find() && looks.put(m.group(2).toLowerCase(Locale.ROOT), m.group(1).strip()) == null;
   }
 
   /** Returns how many tables were filled. */
-  int fill(Connection c, String migration) throws SQLException {
-    var wanted = Sql.literals(migration);
+  int fill(Connection c) throws SQLException {
     List<Tables.Table> empty = new ArrayList<>();
     for (var t : Tables.read(c, history).values()) if (t.kind() == 'r' && !t.columns().isEmpty() && Tables.count(c, t) == 0) empty.add(t);
     int filled = 0;
@@ -41,7 +56,7 @@ final class Filler {
     for (int round = 0; round < ROUNDS && moved && !empty.isEmpty(); round++) {
       moved = false;
       for (var it = empty.iterator(); it.hasNext(); ) {
-        if (fill(c, it.next(), wanted)) {
+        if (fill(c, it.next())) {
           it.remove();
           filled++;
           moved = true;
@@ -51,7 +66,7 @@ final class Filler {
     return filled;
   }
 
-  private static boolean fill(Connection c, Tables.Table t, Map<String, List<String>> wanted) throws SQLException {
+  private boolean fill(Connection c, Tables.Table t) throws SQLException {
     List<Column> columns = new ArrayList<>();
     for (var m : Db.query(c, "SELECT a.attname n, pg_catalog.format_type(a.atttypid, a.atttypmod) t, b.typname b, b.typtype = 'e' e, a.attnotnull nn, a.atthasdef d,"
         + " EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = a.attrelid AND i.indisunique AND a.attnum = ANY (i.indkey)) k,"
@@ -75,7 +90,7 @@ final class Filler {
         Map<String, String> v = new LinkedHashMap<>();
         for (Column k : columns) {
           if (sparse && !k.notNull()) v.put(k.name(), null);
-          else if (attempt != 1 || !k.hasDefault()) v.put(k.name(), pick(c, k, i, allowed, wanted));
+          else if (attempt != 1 || !k.hasDefault()) v.put(k.name(), pick(c, k, i, allowed));
         }
         for (ForeignKey f : keys) {
           for (int j = 0; j < f.columns().size(); j++) {
@@ -134,25 +149,40 @@ final class Filler {
     }
   }
 
-  private static String pick(Connection c, Column k, int i, Map<String, List<String>> allowed, Map<String, List<String>> wanted) throws SQLException {
+  private String pick(Connection c, Column k, int i, Map<String, List<String>> allowed) throws SQLException {
     String name = k.name().toLowerCase(Locale.ROOT);
     List<String> must = allowed.getOrDefault(name, List.of());
     if (!must.isEmpty()) return must.get((i - 1) % must.size());
     List<String> may = wanted.getOrDefault(name, List.of());
     if (!may.isEmpty() && i < ROWS - 1) return may.get((i - 1) % may.size());
-    if (k.isEnum()) {
-      var labels = Db.query(c, "SELECT enumlabel FROM pg_catalog.pg_enum WHERE enumtypid = " + Db.literal(k.type()) + "::pg_catalog.regtype ORDER BY enumsortorder");
-      return labels.isEmpty() ? null : labels.get((i - 1) % labels.size()).get("enumlabel");
-    }
+    if (k.isEnum()) return label(c, k.type(), i);
     if (k.base().startsWith("_")) return "{}";
-    return switch (k.base()) {
-      case "int2", "int4", "int8", "oid" -> String.valueOf(k.key() ? 9000 + i : i);
-      case "numeric", "float4", "float8", "money" -> i + ".75";
-      case "bool" -> String.valueOf(i % 2 == 1);
+    if (!looks.containsKey(name)) return value(k, k.base(), i);
+    String expected = looks.get(name);
+    String label = label(c, expected, i);
+    return label == null ? value(k, expected, i) : label;
+  }
+
+  /** The type may not exist yet, when the migration itself creates it. */
+  private String label(Connection c, String type, int i) throws SQLException {
+    var labels = Db.query(c, "SELECT e.enumlabel l FROM pg_catalog.pg_enum e WHERE e.enumtypid = pg_catalog.to_regtype(" + Db.literal(type) + ") ORDER BY e.enumsortorder").stream().map(m -> m.get("l")).toList();
+    if (labels.isEmpty()) {
+      String last = type.substring(type.lastIndexOf('.') + 1).replace("\"", "");
+      Matcher m = Pattern.compile("(?i)create\\s+type\\s+[\\w\".]*?\"?\\b" + Pattern.quote(last) + "\"?\\s+as\\s+enum\\s*\\(([^)]*)\\)").matcher(migration);
+      if (m.find()) labels = Pattern.compile("'((?:[^']|'')*)'").matcher(m.group(1)).results().map(x -> x.group(1).replace("''", "'")).toList();
+    }
+    return labels.isEmpty() ? null : labels.get((i - 1) % labels.size());
+  }
+
+  private static String value(Column k, String type, int i) {
+    return switch (type) {
+      case "int2", "int4", "int8", "oid", "smallint", "integer", "bigint" -> String.valueOf(k.key() ? 9000 + i : i);
+      case "numeric", "float4", "float8", "money", "real", "double precision" -> i + ".75";
+      case "bool", "boolean" -> String.valueOf(i % 2 == 1);
       case "uuid" -> "00000000-0000-4000-8000-%012d".formatted(i);
       case "date" -> "2026-01-0" + i;
-      case "timestamp", "timestamptz" -> "2026-01-0" + i + " 10:00:00";
-      case "time", "timetz" -> "10:0" + i + ":00";
+      case "timestamp", "timestamptz", "timestamp with time zone" -> "2026-01-0" + i + " 10:00:00";
+      case "time", "timetz", "time with time zone" -> "10:0" + i + ":00";
       case "interval" -> i + " days";
       case "json", "jsonb" -> "{\"sample\": " + i + "}";
       case "bytea" -> "\\x0" + i;

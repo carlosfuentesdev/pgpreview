@@ -14,6 +14,13 @@ class RedactionTest {
   }
 
   @Test
+  void databaseMessagesDoNotRepeatRows() {
+    assertEquals("invalid input syntax for type uuid: •••", Redaction.message("invalid input syntax for type uuid: \"Calle Mayor 3\"", true));
+    assertEquals("duplicate key value violates unique constraint \"•••\"", Redaction.message("duplicate key value violates unique constraint \"t_pkey\"\n  Detail: Key (id)=(7) already exists.", true));
+    assertEquals("column \"x\" of relation \"t\" contains null values", Redaction.message("column \"x\" of relation \"t\" contains null values", true));
+  }
+
+  @Test
   void valuesThatLookPersonal() {
     assertEquals("write to •••, please", Redaction.mask("write to ana@example.com, please"));
     assertEquals("•••", Redaction.mask("4111 1111 1111 1111"));

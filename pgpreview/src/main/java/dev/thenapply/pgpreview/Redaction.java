@@ -6,6 +6,7 @@ import dev.thenapply.pgpreview.PreviewReport.DiffKind;
 import dev.thenapply.pgpreview.PreviewReport.Failure;
 import dev.thenapply.pgpreview.PreviewReport.Origin;
 import dev.thenapply.pgpreview.PreviewReport.RowChange;
+import dev.thenapply.pgpreview.PreviewReport.SchemaChange;
 import dev.thenapply.pgpreview.PreviewReport.StatementInfo;
 import dev.thenapply.pgpreview.PreviewReport.Synthetic;
 import dev.thenapply.pgpreview.PreviewReport.TableChange;
@@ -69,19 +70,23 @@ public final class Redaction {
     boolean own = r.environment().seeded();
     Synthetic s = r.synthetic() == null ? null
         : new Synthetic(r.synthetic().filled(), tables(r.synthetic().tables()), failure(r.synthetic().failure(), false));
-    Undo undo = new Undo(r.undo().status(), r.undo().reasons().stream().map(Redaction::mask).toList(), List.of());
+    Undo undo = new Undo(r.undo().status(), r.undo().reasons().stream().map(x -> message(x, own)).toList(), List.of());
     List<StatementInfo> statements = r.statements().stream()
         .map(x -> new StatementInfo(x.id(), x.migration(), x.line(), mask(x.sql()), x.kind(), x.locks(), x.rewrites(), x.scans(), x.inconclusive(), x.sampled())).toList();
-    return new PreviewReport(r.format(), true, r.environment(), failure(r.failure(), own), r.migrations(), statements, tables(r.tables()), r.schema(),
+    List<SchemaChange> schema = r.schema().stream().map(x -> new SchemaChange(x.action(), x.kind(), x.name(), mask(x.before()), mask(x.after()), x.values())).toList();
+    return new PreviewReport(r.format(), true, r.environment(), failure(r.failure(), own), r.migrations(), statements, tables(r.tables()), schema,
         r.sequences(), undo, s, r.check(), r.rules());
   }
 
-  /** PostgreSQL repeats values in its messages, so with the project's own rows only the first part stays. */
   private static Failure failure(Failure f, boolean own) {
-    if (f == null) return null;
-    String m = f.message().split("\\R| Detail: | Where: ")[0];
+    return f == null ? null : new Failure(f.migration(), f.line(), message(f.message(), own));
+  }
+
+  /** PostgreSQL repeats values in its messages, so with the project's own rows only the first part stays. */
+  static String message(String m, boolean own) {
+    m = m.split("\\R| Detail: | Where: ")[0];
     if (own) m = m.replaceAll("\"[^\"]*\"(?=\\s*$)", '"' + HIDDEN + '"').replaceAll(": \".*", ": " + HIDDEN);
-    return new Failure(f.migration(), f.line(), mask(m));
+    return mask(m);
   }
 
   private List<TableChange> tables(List<TableChange> tables) {
@@ -91,7 +96,7 @@ public final class Redaction {
 
   private RowChange row(String table, RowChange r) {
     Map<String, String> key = new LinkedHashMap<>();
-    r.key().forEach((c, v) -> key.put(c, hidden(table, c, r.origin()) && !identifier(v) ? HIDDEN : mask(v)));
+    r.key().forEach((c, v) -> key.put(c, hidden(table, c, r.origin()) && !(identifier(v) && !secret(table, c)) ? HIDDEN : mask(v)));
     List<CellChange> cells = new ArrayList<>();
     for (CellChange c : r.cells()) {
       if (hidden(table, c.column(), r.origin())) {
@@ -107,6 +112,11 @@ public final class Redaction {
   /** A plain number says which row it is without saying whose. */
   private static boolean identifier(String v) {
     return v != null && v.matches("\\d{1,7}");
+  }
+
+  /** Hidden for what the column is, not for where the row comes from: a short number can be a postcode. */
+  private boolean secret(String table, String column) {
+    return hide.contains(table + "." + column) || sensitive(column);
   }
 
   private boolean hidden(String table, String column, Origin origin) {

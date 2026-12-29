@@ -1,37 +1,39 @@
 name: pgpreview
 author: Carlos Fuentes
-description: Runs the new Flyway migrations of a pull request on a throwaway PostgreSQL and comments which rows they change.
-branding: {icon: database, color: blue}
+description: 'Runs the new Flyway migrations of a pull request on a throwaway PostgreSQL and comments which rows they change.'
+branding:
+  icon: database
+  color: blue
 
 inputs:
   config:
-    description: Options file, read from the base branch.
+    description: 'Options file, read from the base branch.'
     default: .pgpreview.yml
   comment:
-    description: Whether to write the result in the pull request. It needs "pull-requests: write".
+    description: 'Whether to write the result in the pull request. It needs "pull-requests: write".'
     default: 'true'
   language:
-    description: Language of the comment, en or es. By default, the one in the options file.
+    description: 'Language of the comment, en or es. By default, the one in the options file.'
     default: ''
   upload:
-    description: Whether to keep the result as an artifact, for the workflow that comments on pull requests from forks.
+    description: 'Whether to keep the result as an artifact, for the workflow that comments on pull requests from forks.'
     default: 'false'
   undo-script:
-    description: Whether to keep the undo script as an artifact. It holds the real values of the rows.
+    description: 'Whether to keep the undo script as an artifact. It holds the real values of the rows.'
     default: 'false'
   token:
-    description: Token to read the base branch and to comment.
+    description: 'Token to read the base branch and to comment.'
     default: ${{ github.token }}
   jar:
-    description: Program to use instead of the released one, for testing pgpreview itself.
+    description: 'Program to use instead of the released one, for testing pgpreview itself.'
     default: ''
 
 outputs:
   changed:
-    description: false when the pull request has no new migrations.
+    description: 'false when the pull request has no new migrations.'
     value: ${{ steps.preview.outputs.changed }}
   passed:
-    description: false when a migration fails or breaks a rule.
+    description: 'false when a migration fails or breaks a rule.'
     value: ${{ steps.preview.outputs.passed }}
 
 runs:

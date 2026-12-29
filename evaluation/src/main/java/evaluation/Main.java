@@ -46,18 +46,28 @@ public final class Main {
     Path all = Files.createTempDirectory("versioned");
     for (String d : a[1].split(",")) {
       try (var files = Files.walk(Path.of(d))) {
-        for (Path f : files.filter(x -> x.getFileName().toString().matches("V.*__.*\\.sql")).toList()) Files.copy(f, all.resolve(f.getFileName()));
+        for (Path f : files.filter(x -> x.getFileName().toString().matches("[VB].*__.*\\.sql")).toList()) Files.copy(f, all.resolve(f.getFileName()));
       }
     }
     List<MigrationVersion> versions = new ArrayList<>();
+    MigrationVersion start = null;
     Map<String, String> names = new LinkedHashMap<>();
     try (var files = Files.list(all)) {
       for (Path f : files.toList()) {
         String n = f.getFileName().toString();
         var v = MigrationVersion.fromVersion(n.substring(1, n.indexOf("__")).replace('_', '.'));
+        if (n.startsWith("B")) {
+          if (start == null || v.compareTo(start) > 0) start = v;
+          continue;
+        }
         versions.add(v);
         names.put(v.getVersion(), n);
       }
+    }
+    // A baseline file stands for everything up to its version.
+    if (start != null) {
+      var from = start;
+      versions.removeIf(v -> v.compareTo(from) <= 0);
     }
     versions.sort(null);
 
@@ -71,12 +81,15 @@ public final class Main {
     }
     try (Reader reader = new Reader(image, roles, all)) {
       for (var v : versions) truth.put(v.getVersion(), reader.next(v.getVersion()));
+    } catch (Exception e) {
+      // One more result: the tool's share is written anyway, with nothing to compare it with.
+      System.out.println("The reader stopped after " + truth.size() + " migrations: " + String.valueOf(e.getMessage()).strip());
     }
     for (var w : work) {
       Map<String, Object> r = w.get();
       @SuppressWarnings("unchecked")
       var said = (Map<String, long[]>) r.remove("said");
-      if (said != null) judge(r, said, truth.get((String) r.get("version")));
+      if (said != null && truth.containsKey((String) r.get("version"))) judge(r, said, truth.get((String) r.get("version")));
       Files.writeString(out, Json.write(r) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
     pool.shutdown();

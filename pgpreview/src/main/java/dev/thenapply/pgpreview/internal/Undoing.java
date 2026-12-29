@@ -46,11 +46,21 @@ final class Undoing {
     Set<String> triggers = new LinkedHashSet<>();
     for (Item i : original) if (i.kind() == Kind.TRIGGER && !removedTables.contains(i.parent())) triggers.add(i.parent());
 
+    // 0. Privileges and comments first, while everything still has the name that the migration left.
+    for (Change c : of(Kind.GRANT)) if (keepsParent(c.after(), addedTables)) step("REVOKE ALL ON " + c.after().parent() + " FROM " + c.after().name());
+    for (Change c : of(Kind.COMMENT)) if (c.before() == null && keepsParent(c.after(), addedTables)) comment(c.after(), null);
+
     // 1. Remove what is new, from the outside in.
-    for (Kind k : List.of(Kind.VIEW, Kind.MATERIALIZED_VIEW)) {
-      for (Change c : reversed(of(k))) if (c.after() != null) step("DROP " + k.text().toUpperCase(java.util.Locale.ROOT) + " " + c.after().name());
-    }
-    for (Change c : of(Kind.TRIGGER)) if (keepsParent(c.after(), addedTables)) step("DROP TRIGGER " + c.after().name() + " ON " + c.after().parent());
+    List<Change> enums = of(Kind.TYPE).stream().filter(c -> c.altered() && c.before().definition().startsWith("ENUM (") && c.after().definition().startsWith("ENUM (")).toList();
+    List<Item> viewsNow = views(true, enums, addedTables, removedTables);
+    List<Item> viewsThen = views(false, enums, addedTables, removedTables);
+    for (Item v : reversed(dependenciesFirst(viewsNow))) step("DROP " + v.kind().text().toUpperCase(java.util.Locale.ROOT) + " " + v.name());
+    // What belongs to those views goes away with them, and comes back with them.
+    Set<String> gone = new HashSet<>(addedTables);
+    viewsNow.forEach(v -> gone.add(v.name()));
+    Set<String> back = new HashSet<>();
+    viewsThen.forEach(v -> back.add(v.name()));
+    for (Change c : of(Kind.TRIGGER)) if (keepsParent(c.after(), gone)) step("DROP TRIGGER " + c.after().name() + " ON " + c.after().parent());
     for (Change c : of(Kind.POLICY)) if (keepsParent(c.after(), addedTables)) step("DROP POLICY " + c.after().name() + " ON " + c.after().parent());
     for (Change c : of(Kind.CONSTRAINT)) {
       if (keepsParent(c.after(), addedTables) && c.after().definition().startsWith("FOREIGN KEY") && !onlyRenamed(c)) dropConstraint(c.after());
@@ -58,7 +68,14 @@ final class Undoing {
     for (Change c : of(Kind.CONSTRAINT)) {
       if (keepsParent(c.after(), addedTables) && !c.after().definition().startsWith("FOREIGN KEY") && !onlyRenamed(c)) dropConstraint(c.after());
     }
-    for (Change c : of(Kind.INDEX)) if (keepsParent(c.after(), addedTables) && !onlyRenamed(c)) step("DROP INDEX " + c.after().name());
+    for (Change c : of(Kind.INDEX)) if (keepsParent(c.after(), gone) && !onlyRenamed(c)) step("DROP INDEX " + c.after().name());
+    // PostgreSQL cannot take a value out of an enum: the type is made again, without what depends on it.
+    List<Item> onEnums = original.stream().filter(i -> (i.kind() == Kind.CONSTRAINT || i.kind() == Kind.INDEX) && !removedTables.contains(i.parent()) && !back.contains(i.parent()))
+        .filter(i -> enums.stream().anyMatch(e -> Sql.mentions(i.definition(), e.before().name()))).filter(i -> changes.stream().noneMatch(c -> i.equals(c.before()))).toList();
+    for (Item i : onEnums) {
+      if (i.kind() == Kind.CONSTRAINT) dropConstraint(i);
+      else step("DROP INDEX " + i.name());
+    }
     for (Change c : of(Kind.COLUMN)) {
       if (c.before() == null && !addedTables.contains(c.after().parent())) step("ALTER TABLE " + c.after().parent() + " DROP COLUMN " + c.after().name());
     }
@@ -68,14 +85,10 @@ final class Undoing {
       newTables.forEach(c -> j.add(c.after().name()));
       step("DROP TABLE " + j);
     }
-    for (Change c : of(Kind.FUNCTION)) if (c.before() == null) step("DROP ROUTINE " + c.after().name());
-    for (Change c : of(Kind.SEQUENCE)) if (c.before() == null) step("DROP SEQUENCE IF EXISTS " + c.after().name());
-    for (Change c : of(Kind.TYPE)) if (c.before() == null) step("DROP TYPE " + c.after().name());
-    for (Change c : of(Kind.EXTENSION)) if (c.before() == null) step("DROP EXTENSION " + c.after().name());
 
     // 2. Give back the names. Children keep their own rename for later, under the old table name.
     // Two tables that swapped names need a step aside first.
-    Map<Change, String> aside = new HashMap<>();
+    Map<Change, String> aside = new LinkedHashMap<>();
     Set<String> taken = new HashSet<>();
     for (Change c : changes) if (c.renamed() && c.kind() == Kind.TABLE) taken.add(c.after().name());
     for (Change c : changes) {
@@ -85,17 +98,18 @@ final class Undoing {
       aside.put(c, schema(c.after().name()) + "." + name);
     }
     for (Change c : changes) {
-      if (!c.renamed()) continue;
+      if (!c.renamed() || aside.containsKey(c)) continue;
       String to = last(c.before().name());
       switch (c.kind()) {
         case SCHEMA -> step("ALTER SCHEMA " + c.after().name() + " RENAME TO " + to);
-        case TABLE -> rename("TABLE", c, aside.getOrDefault(c, c.after().name()), to);
+        case TABLE -> rename("TABLE", c, c.after().name(), to);
         case SEQUENCE -> rename("SEQUENCE", c, c.after().name(), to);
         case TYPE -> rename("TYPE", c, c.after().name(), to);
         case INDEX -> { if (onlyRenamed(c)) step("ALTER INDEX " + c.after().name() + " RENAME TO " + to); }
         default -> { }
       }
     }
+    aside.forEach((c, from) -> rename("TABLE", c, from, last(c.before().name())));
     Set<String> columnsTaken = new HashSet<>();
     for (Change c : of(Kind.COLUMN)) if (c.renamed()) columnsTaken.add(c.before().parent() + "." + c.after().name());
     List<String> last = new ArrayList<>();
@@ -162,6 +176,26 @@ final class Undoing {
     }
     touched.forEach(t -> step("ALTER TABLE " + t + " ENABLE TRIGGER USER"));
 
+    Set<String> parts = new HashSet<>();
+    for (Item i : original) if (i.kind() == Kind.TABLE && i.definition().contains(" PARTITION OF ")) parts.add(i.name());
+    for (Change c : enums) {
+      String name = c.before().name();
+      String old = "pgpreview_aside_type";
+      step("ALTER TYPE " + name + " RENAME TO " + old);
+      step(createType(c.before()));
+      for (Item i : columns) {
+        String type = type(i.definition());
+        if (!(type.equals(name) || type.equals(name + "[]")) || parts.contains(i.parent())) continue;
+        String at = "ALTER TABLE " + i.parent() + " ALTER COLUMN " + i.name();
+        if (i.definition().contains(" DEFAULT ")) {
+          step(at + " DROP DEFAULT");
+          tighten.add(i);
+        }
+        step(at + " TYPE " + type + " USING " + i.name() + "::text::" + type);
+      }
+      step("DROP TYPE " + schema(name) + "." + old);
+    }
+
     // 5. Everything that depends on the rows being there.
     for (Change c : of(Kind.SEQUENCE)) {
       if (c.before() == null || !(c.after() == null || c.altered())) continue;
@@ -180,15 +214,27 @@ final class Undoing {
     for (Change c : of(Kind.FUNCTION)) if (c.before() != null) step(c.before().definition());
     List<Item> constraints = new ArrayList<>();
     for (Change c : of(Kind.CONSTRAINT)) if (c.before() != null && !onlyRenamed(c)) constraints.add(c.before());
+    for (Item i : onEnums) if (i.kind() == Kind.CONSTRAINT) constraints.add(i);
     constraints.sort(Comparator.comparing(i -> i.definition().startsWith("FOREIGN KEY") ? 1 : 0));
     for (Item i : constraints) step("ALTER TABLE " + i.parent() + " ADD CONSTRAINT " + i.name() + " " + i.definition());
-    for (Change c : of(Kind.INDEX)) if (c.before() != null && !onlyRenamed(c)) step(c.before().definition().replace(" ON ~ ", " ON " + c.before().parent() + " "));
-    for (Change c : of(Kind.VIEW)) if (c.before() != null) step("CREATE VIEW " + c.before().name() + " AS " + c.before().definition());
-    for (Change c : of(Kind.MATERIALIZED_VIEW)) if (c.before() != null) step("CREATE MATERIALIZED VIEW " + c.before().name() + " AS " + c.before().definition());
-    for (Change c : of(Kind.TRIGGER)) if (c.before() != null) step(c.before().definition().replace(" ON ~ ", " ON " + c.before().parent() + " "));
+    for (Change c : of(Kind.INDEX)) if (c.before() != null && !onlyRenamed(c) && !back.contains(c.before().parent())) onParent(c.before());
+    for (Item i : onEnums) if (i.kind() == Kind.INDEX) onParent(i);
+    for (Item v : dependenciesFirst(viewsThen)) createView(v);
+    for (Item i : original) if ((i.kind() == Kind.INDEX || i.kind() == Kind.TRIGGER) && back.contains(i.parent())) onParent(i);
+    for (Change c : of(Kind.TRIGGER)) if (c.before() != null && !back.contains(c.before().parent())) onParent(c.before());
     for (Change c : of(Kind.POLICY)) if (c.before() != null) step("CREATE POLICY " + c.before().name() + " ON " + c.before().parent() + " " + c.before().definition());
-    for (Change c : of(Kind.COMMENT)) comment(c, addedTables);
-    for (Change c : of(Kind.GRANT)) grant(c, addedTables);
+    for (Change c : of(Kind.COMMENT)) if (c.before() != null && !back.contains(c.before().parent())) comment(c.before(), c.before().definition());
+    for (Change c : of(Kind.GRANT)) if (c.before() != null && !back.contains(c.before().parent())) grant(c.before());
+    for (Item i : original) {
+      if (!back.contains(i.parent())) continue;
+      if (i.kind() == Kind.COMMENT) comment(i, i.definition());
+      if (i.kind() == Kind.GRANT) grant(i);
+    }
+    // New types and routines go last: until here, a column or a default could still use them.
+    for (Change c : of(Kind.FUNCTION)) if (c.before() == null) step("DROP ROUTINE " + c.after().name());
+    for (Change c : of(Kind.SEQUENCE)) if (c.before() == null) step("DROP SEQUENCE IF EXISTS " + c.after().name());
+    for (Change c : of(Kind.TYPE)) if (c.before() == null) step("DROP TYPE " + c.after().name());
+    for (Change c : of(Kind.EXTENSION)) if (c.before() == null) step("DROP EXTENSION " + c.after().name());
     for (TableRows d : data) {
       if (d.before() != null && d.after() != null && d.before().kind() == 'm') step("REFRESH MATERIALIZED VIEW " + d.before().sql());
     }
@@ -199,6 +245,59 @@ final class Undoing {
   private void step(String sql) {
     String s = sql.strip();
     steps.add(new Step(s.endsWith(";") ? s.substring(0, s.length() - 1) : s, -1));
+  }
+
+  /**
+   * Views to drop, as they are now, or to create, as they were: the ones that changed, and the ones
+   * that would not let a table, a type or another view under them change back.
+   */
+  private List<Item> views(boolean now, List<Change> enums, Set<String> addedTables, Set<String> removedTables) {
+    Map<String, Item> all = new LinkedHashMap<>();
+    for (Item i : original) if (i.kind() == Kind.VIEW || i.kind() == Kind.MATERIALIZED_VIEW) all.put(i.id(), i);
+    Set<String> moved = new HashSet<>(addedTables);
+    moved.addAll(removedTables);
+    for (Change c : changes) {
+      if (c.kind() == Kind.VIEW || c.kind() == Kind.MATERIALIZED_VIEW) {
+        for (Item i : new Item[] {c.before(), c.after()}) if (i != null) moved.add(i.name());
+        if (now && c.before() != null) all.remove(c.before().id());
+        if (now && c.after() != null) all.put(c.after().id(), c.after());
+      } else if (c.kind() == Kind.COLUMN && c.altered() && !type(c.before().definition()).equals(type(c.after().definition()))) {
+        moved.add(c.before().parent());
+        moved.add(c.after().parent());
+      }
+    }
+    for (Item i : original) if (i.kind() == Kind.COLUMN && enums.stream().anyMatch(e -> type(i.definition()).startsWith(e.before().name()))) moved.add(i.parent());
+    boolean more = true;
+    while (more) {
+      more = false;
+      for (Item v : all.values()) if (!moved.contains(v.name()) && moved.stream().anyMatch(n -> Sql.mentions(v.definition(), n))) more |= moved.add(v.name());
+    }
+    return all.values().stream().filter(v -> moved.contains(v.name())).toList();
+  }
+
+  private static List<Item> dependenciesFirst(List<Item> views) {
+    List<Item> left = new ArrayList<>(views);
+    List<Item> out = new ArrayList<>();
+    while (!left.isEmpty()) {
+      Item next = left.stream().filter(v -> left.stream().noneMatch(o -> o != v && Sql.mentions(v.definition(), o.name()))).findFirst().orElse(left.get(0));
+      left.remove(next);
+      out.add(next);
+    }
+    return out;
+  }
+
+  /** The options of the view come after its query in {@link Schema}. */
+  private void createView(Item v) {
+    int end = v.definition().lastIndexOf(';');
+    String options = v.definition().substring(end + 1);
+    boolean empty = options.endsWith(" WITH NO DATA");
+    if (empty) options = options.substring(0, options.length() - 13);
+    step("CREATE " + v.kind().text().toUpperCase(java.util.Locale.ROOT) + " " + v.name() + options + " AS " + v.definition().substring(0, end) + (empty ? " WITH NO DATA" : ""));
+  }
+
+  /** Indexes and triggers. */
+  private void onParent(Item i) {
+    step(i.definition().replace(" ON ~ ", " ON " + i.parent() + " "));
   }
 
   private void dropConstraint(Item i) {
@@ -230,7 +329,8 @@ final class Undoing {
 
   private static boolean onlyRenamed(Change c) {
     if (c.before() == null || c.after() == null) return false;
-    return c.kind() == Kind.INDEX || !c.altered();
+    // An index that is still the same one reads differently when a column under it has another name.
+    return c.kind() == Kind.INDEX ? c.before().oid() == c.after().oid() : !c.altered();
   }
 
   private void rename(String what, Change c, String from, String to) {
@@ -287,19 +387,15 @@ final class Undoing {
     return i < 0 ? type : type.substring(0, i);
   }
 
-  private void comment(Change c, Set<String> added) {
-    Item i = c.before() != null ? c.before() : c.after();
-    if (c.before() == null && added.contains(i.parent())) return;
+  private void comment(Item i, String text) {
     String on = i.sub() == 0 ? i.name() + " " + i.parent() : "COLUMN " + i.parent() + "." + i.name();
-    step("COMMENT ON " + on + " IS " + Db.literal(c.before() == null ? null : c.before().definition()));
+    step("COMMENT ON " + on + " IS " + Db.literal(text));
   }
 
-  private void grant(Change c, Set<String> added) {
-    if (c.after() != null && !added.contains(c.after().parent())) step("REVOKE ALL ON " + c.after().parent() + " FROM " + c.after().name());
-    if (c.before() == null) return;
-    for (String p : c.before().definition().split(", ")) {
+  private void grant(Item i) {
+    for (String p : i.definition().split(", ")) {
       boolean option = p.endsWith(" (grantable)");
-      step("GRANT " + p.replace(" (grantable)", "") + " ON " + c.before().parent() + " TO " + c.before().name() + (option ? " WITH GRANT OPTION" : ""));
+      step("GRANT " + p.replace(" (grantable)", "") + " ON " + i.parent() + " TO " + i.name() + (option ? " WITH GRANT OPTION" : ""));
     }
   }
 
