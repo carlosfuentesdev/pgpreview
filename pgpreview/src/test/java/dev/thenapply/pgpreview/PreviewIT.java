@@ -107,6 +107,7 @@ class PreviewIT {
         c("alike without a key, with another text type", "CREATE TABLE t (id int, v text); INSERT INTO t SELECT g % 4, 'v' || g % 4 FROM generate_series(1, 40) g;", "ALTER TABLE t ALTER v TYPE varchar(90); UPDATE t SET v = v || '!';"),
         c("alike without a key, after rounding", "CREATE TABLE t (id int, n numeric); INSERT INTO t VALUES (1, 1.25), (1, 1.35), (1, 1.25), (1, 2), (2, 3);", "ALTER TABLE t ALTER n TYPE numeric(20, 1); UPDATE t SET n = n + 1 WHERE n < 2; INSERT INTO t VALUES (1, 7);"),
         c("alike without a key, after losing a column", "CREATE TABLE t (id int, v text); INSERT INTO t VALUES (1, 'a'), (1, 'b'), (1, NULL), (2, 'c');", "ALTER TABLE t DROP v;"),
+        c("a row that looks like another once restored", "CREATE TABLE t (id int, n numeric); INSERT INTO t VALUES (3, 1.11), (2, 1.22), (1, 1.33);", "ALTER TABLE t ALTER n TYPE numeric(20, 1); UPDATE t SET id = id + 1;"),
         c("wider key", t, "ALTER TABLE t ALTER id TYPE bigint; UPDATE t SET v = 'x' WHERE id = 2;"),
         c("materialized view", t + "CREATE MATERIALIZED VIEW m AS SELECT v FROM t;", "INSERT INTO t VALUES (3, 'c'); REFRESH MATERIALIZED VIEW m;"),
         c("commit trigger", t + "CREATE TABLE log (id serial PRIMARY KEY, m text); CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN INSERT INTO log (m) VALUES (NEW.v); RETURN NULL; END$$; CREATE CONSTRAINT TRIGGER g AFTER INSERT ON t DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f();", "INSERT INTO t VALUES (3, 'c');"),

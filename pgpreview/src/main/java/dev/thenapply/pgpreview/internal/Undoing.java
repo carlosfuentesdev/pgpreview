@@ -446,9 +446,12 @@ final class Undoing {
   private void restoreValues(TableRows d) {
     if (d.after() == null) return;
     var columns = common(d);
-    Set<Lineage.Row> done = restoreAlike(d, columns);
+    if (columns.size() < d.before().columns().size() && !columns.isEmpty() && !keyed(d.before(), columns)) {
+      restoreTogether(d, columns);
+      return;
+    }
     for (var r : d.rows()) {
-      if (r.original == null || r.now == null || done.contains(r)) continue;
+      if (r.original == null || r.now == null) continue;
       StringJoiner set = new StringJoiner(", ");
       for (var c : writable(d.before())) {
         String was = r.original.get(c.num());
@@ -461,38 +464,49 @@ final class Undoing {
   }
 
   /**
-   * Rows that nothing tells apart, because the column that did has another type or is gone, go back
-   * in a single statement: one by one, the same row could be picked twice.
+   * Without a key, and with a column of another type or gone, nothing may tell some rows apart. They
+   * all go back in one statement, which sees a single state of the table: one by one, a row could be
+   * picked twice.
    */
-  private Set<Lineage.Row> restoreAlike(TableRows d, List<Tables.Column> columns) {
-    Set<Lineage.Row> done = new HashSet<>();
+  private void restoreTogether(TableRows d, List<Tables.Column> columns) {
     var table = d.before();
-    if (columns.isEmpty() || columns.size() == table.columns().size() || keyed(table, columns)) return done;
     Map<String, List<Lineage.Row>> alike = new LinkedHashMap<>();
     for (var r : d.rows()) if (r.now != null) alike.computeIfAbsent(where(columns, r.now), k -> new ArrayList<>()).add(r);
-    alike.forEach((where, all) -> {
+    List<List<Lineage.Row>> groups = new ArrayList<>();
+    for (var all : alike.values()) {
       var rows = all.stream().filter(r -> r.original != null).toList();
-      if (all.size() < 2 || rows.isEmpty()) return;
-      done.addAll(rows);
-      var needed = writable(table).stream()
-          .filter(c -> !columns.contains(c) || rows.stream().anyMatch(r -> !java.util.Objects.equals(r.original.get(c.num()), r.now.get(c.num())))).toList();
-      if (needed.isEmpty()) return;
-      StringJoiner set = new StringJoiner(", ");
-      StringJoiner names = new StringJoiner(", ", "(n, ", ")");
-      for (var c : needed) {
-        set.add(Db.id(c.name()) + " = was.c" + c.num());
-        names.add("c" + c.num());
-      }
-      StringJoiner values = new StringJoiner(",\n  ");
-      for (int i = 0; i < rows.size(); i++) {
+      if (!rows.isEmpty() && (all.size() > 1 || !rows.get(0).original.equals(rows.get(0).now))) groups.add(rows);
+    }
+    if (groups.isEmpty()) return;
+    var needed = writable(table).stream().filter(c -> !columns.contains(c) || groups.stream().flatMap(List::stream)
+        .anyMatch(r -> !java.util.Objects.equals(r.original.get(c.num()), r.now.get(c.num())))).toList();
+    if (needed.isEmpty()) return;
+
+    StringJoiner set = new StringJoiner(", ");
+    StringJoiner names = new StringJoiner(", ", "(n, ", ")");
+    StringJoiner here = new StringJoiner(", ", "ROW(", ")::text");
+    StringJoiner was = new StringJoiner(", ", "ROW(", ")::text");
+    for (var c : columns) {
+      names.add("k" + c.num());
+      here.add(Db.id(c.name()) + "::text");
+      was.add("was.k" + c.num());
+    }
+    for (var c : needed) {
+      names.add("c" + c.num());
+      set.add(Db.id(c.name()) + " = was.c" + c.num());
+    }
+    StringJoiner values = new StringJoiner(",\n  ");
+    int count = 0;
+    for (var rows : groups) {
+      for (int i = 0; i < rows.size(); i++, count++) {
         StringJoiner v = new StringJoiner(", ", "(" + (i + 1) + ", ", ")");
+        for (var c : columns) v.add(Db.literal(rows.get(i).now.get(c.num())) + "::text");
         for (var c : needed) v.add(Db.literal(rows.get(i).original.get(c.num())) + "::" + c.type());
         values.add(v.toString());
       }
-      steps.add(new Step("UPDATE ONLY " + table.sql() + " AS t SET " + set + " FROM (SELECT ctid AS place, row_number() OVER () AS n FROM ONLY " + table.sql()
-          + " WHERE " + where + ") AS here JOIN (VALUES\n  " + values + ") AS was " + names + " ON was.n = here.n WHERE t.ctid = here.place", rows.size()));
-    });
-    return done;
+    }
+    steps.add(new Step("UPDATE ONLY " + table.sql() + " AS t SET " + set + " FROM (SELECT ctid AS place, " + here + " AS k, row_number() OVER (PARTITION BY " + here
+        + ") AS n FROM ONLY " + table.sql() + ") AS here JOIN (VALUES\n  " + values + ") AS was " + names + " ON was.n = here.n AND " + was + " = here.k WHERE t.ctid = here.place", count));
   }
 
   private void insertGone(TableRows d) {
