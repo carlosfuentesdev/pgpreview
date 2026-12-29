@@ -104,7 +104,8 @@ final class Lineage {
       if (r == null) {
         insert(value, statement, via);
       } else {
-        if (!r.now.equals(value)) replace(r, value, statement, via);
+        if (sharedEqual(r.now, value)) r.now = value; // A new or lost column does not make its author the author of the row.
+        else replace(r, value, statement, via);
         live.add(r);
       }
     }
@@ -129,6 +130,11 @@ final class Lineage {
     List<Row> out = new ArrayList<>(rows.size());
     for (var row : rows) out.add(known.get(text(row, by)).poll());
     return out;
+  }
+
+  private static boolean sharedEqual(Map<Integer, String> a, Map<Integer, String> b) {
+    for (var e : a.entrySet()) if (b.containsKey(e.getKey()) && !Objects.equals(e.getValue(), b.get(e.getKey()))) return false;
+    return true;
   }
 
   private static boolean sameValues(List<Row> old, List<Map<Integer, String>> rows, List<Integer> columns) {

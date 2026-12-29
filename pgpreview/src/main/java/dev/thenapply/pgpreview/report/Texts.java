@@ -110,6 +110,21 @@ final class Texts {
     add("differs", "a second run without watching ended differently", "una segunda ejecución sin observar terminó distinta");
     add("unstableColumns", "values that change on every run: %s", "valores que cambian en cada ejecución: %s");
     add("notIsolated", "container with internet access", "contenedor con acceso a internet");
+    add("kind.schema", "schema", "esquema");
+    add("kind.extension", "extension", "extensión");
+    add("kind.type", "type", "tipo");
+    add("kind.sequence", "sequence", "secuencia");
+    add("kind.table", "table", "tabla");
+    add("kind.column", "column", "columna");
+    add("kind.constraint", "constraint", "restricción");
+    add("kind.index", "index", "índice");
+    add("kind.view", "view", "vista");
+    add("kind.materialized view", "materialized view", "vista materializada");
+    add("kind.function", "function", "función");
+    add("kind.trigger", "trigger", "trigger");
+    add("kind.policy", "policy", "política");
+    add("kind.comment", "comment", "comentario");
+    add("kind.grant", "grant", "permiso");
     add("cut", "_Some sections did not fit here. The job summary has the complete report._", "_Algunos apartados no cabían aquí. El resumen del job tiene el informe completo._");
   }
 
@@ -121,6 +136,21 @@ final class Texts {
 
   static Texts of(String language) {
     return new Texts("es".equalsIgnoreCase(language) ? 1 : 0);
+  }
+
+  /** The reasons come from the engine in English; PostgreSQL's own messages stay as they are. */
+  String reason(String s) {
+    if (language == 0) return s;
+    for (var e : ALL.entrySet()) {
+      if (e.getKey().startsWith("kind.") && s.startsWith(e.getValue()[0] + " ") && s.matches(".* (?:is missing|is different|is left over)")) {
+        s = e.getValue()[1] + s.substring(e.getValue()[0].length());
+        break;
+      }
+    }
+    return s.replaceFirst(" is missing$", ": falta").replaceFirst(" is different$", ": queda distinto").replaceFirst(" is left over$", ": sobra")
+        .replaceFirst("^the rows of (.*) are different$", "las filas de $1 quedan distintas").replaceFirst("^a sequence is at another position$", "una secuencia queda en otra posición")
+        .replaceFirst("^More than (\\d+) rows changed\\.$", "Cambiaron más de $1 filas.").replaceFirst("^A row could not be found again: ", "No se encontró de nuevo una fila: ")
+        .replaceFirst("^The undo script could not be written\\.$", "No se pudo escribir el script.");
   }
 
   String s(String key) {

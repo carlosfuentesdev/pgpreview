@@ -134,7 +134,7 @@ public final class Markdown {
             .append(t.s("reason")).append(": ").append(Escape.text(cap(x.reason(), 200)));
       } else {
         b.append("**⛔ ").append(t.s("broken")).append(on).append(" · ").append(t.s("rule." + x.rule())).append("**").append(at(x.line()));
-        if (!x.detail().isEmpty()) b.append(" · ").append(Escape.text(cap(x.detail(), 100)));
+        if (!x.detail().isEmpty()) b.append(" · ").append(Escape.text(cap(t.reason(x.detail()), 100)));
         b.append("  \n").append(t.s("howToAllow")).append(" ").append(Escape.code("-- pgpreview: allow " + x.rule() + (x.table() == null ? "" : " on " + x.table()) + ": " + t.s("why")));
       }
     }
@@ -291,7 +291,7 @@ public final class Markdown {
           case CHANGED -> Escape.code(cap(oneLine(c.before()), 120)) + " → " + Escape.code(cap(oneLine(c.after()), 120));
           case RENAMED -> t.f("renamed", Escape.code(c.before()));
         };
-        b.append("\n| ").append(c.kind()).append(" ").append(Escape.code(c.name())).append(" | ").append(what).append(" |");
+        b.append("\n| ").append(t.s("kind." + c.kind())).append(" ").append(Escape.code(c.name())).append(" | ").append(what).append(" |");
       }
       if (r.schema().size() > 40) b.append("\n\n").append(t.f("notListed", r.schema().size() - 40));
       b.append("\n");
@@ -313,8 +313,8 @@ public final class Markdown {
   private String undo() {
     var u = r.undo();
     if (u.status() == UndoStatus.VERIFIED) return "**" + t.s("undoVerified") + "** " + t.s("undoVerifiedNote");
-    if (u.status() == UndoStatus.NOT_CHECKED) return u.reasons().isEmpty() ? "" : "**" + t.s("undoNotChecked") + "** " + Escape.text(u.reasons().get(0));
-    return "**" + t.s("undoNotPossible") + "** " + Escape.text(cap(u.reasons().stream().limit(3).collect(Collectors.joining("; ")), 400));
+    if (u.status() == UndoStatus.NOT_CHECKED) return u.reasons().isEmpty() ? "" : "**" + t.s("undoNotChecked") + "** " + Escape.text(t.reason(u.reasons().get(0)));
+    return "**" + t.s("undoNotPossible") + "** " + Escape.text(cap(u.reasons().stream().limit(3).map(t::reason).collect(Collectors.joining("; ")), 400));
   }
 
   private String footer() {

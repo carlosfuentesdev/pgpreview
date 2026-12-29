@@ -55,7 +55,8 @@ class PreviewIT {
     assertEquals(List.of("Continuous integration"), topics.removed());
     assertEquals(List.of("Containers"), topics.added());
     assertEquals(6, topics.same());
-    assertEquals(2, r.statements().get(list.statements().get(0) - 1).line());
+    assertEquals(List.of(1), list.statements());
+    assertEquals(2, r.statements().get(0).line());
     var json = course.rows().stream().filter(x -> x.key().get("id").equals("15")).findFirst().orElseThrow().cell("settings").orElseThrow();
     assertEquals(new PreviewReport.PathChange("/limits/seats", "30", "25"), json.diff().paths().get(0));
     assertEquals(1, r.table("student").orElseThrow().deleted());
@@ -226,6 +227,18 @@ class PreviewIT {
     assertEquals(List.of("delete", "list-loss", "rewrite"), r.rules().stream().map(PreviewReport.RuleResult::rule).sorted().toList(), r.rules()::toString);
     assertEquals(List.of("list-loss", "rewrite"), r.violations().stream().map(PreviewReport.RuleResult::rule).sorted().toList());
     assertEquals("left by the old importer", r.rules().stream().filter(PreviewReport.RuleResult::allowed).findFirst().orElseThrow().reason());
+  }
+
+  @Test
+  void otherSchemasRepeatablesAndPlaceholders() {
+    var p = Project.with("CREATE TABLE ${name} (id int PRIMARY KEY, v text); INSERT INTO ${name} VALUES (1, 'a');");
+    p.file("main/R__view.sql", "CREATE OR REPLACE VIEW seen AS SELECT id FROM ${name};").file("pr/R__view.sql", "CREATE OR REPLACE VIEW seen AS SELECT id, v FROM ${name};");
+    var r = p.add("UPDATE ${name} SET v = 'b';").preview().schemas("app").placeholder("name", "thing").historyTable("history").roles("reader").build().run();
+    assertNull(r.failure());
+    assertEquals(1, r.table("app.thing").orElseThrow().updated());
+    assertTrue(r.schema().stream().anyMatch(c -> c.kind().equals("view") && c.name().equals("app.seen")), r.schema()::toString);
+    assertEquals(1, r.schema().size(), r.schema()::toString);
+    assertEquals(UndoStatus.VERIFIED, r.undo().status(), r.undo()::toString);
   }
 
   @Test

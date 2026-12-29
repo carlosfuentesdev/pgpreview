@@ -63,7 +63,7 @@ class RandomMigrationsIT {
       case 3 -> " WHERE v LIKE '%1'";
       default -> " WHERE id BETWEEN " + r.nextInt(30) + " AND " + (20 + r.nextInt(30));
     };
-    return switch (r.nextInt(14)) {
+    return switch (r.nextInt(18)) {
       case 0, 1 -> "UPDATE " + t + " SET v = v || " + text(r) + where;
       case 2 -> "UPDATE " + t + " SET n = NULL, j = j || '{\"z\": [1, null]}'" + where;
       case 3 -> "UPDATE " + t + " SET id = id + " + (1000 * (i + 1)) + where;
@@ -75,6 +75,10 @@ class RandomMigrationsIT {
       case 10 -> "UPDATE " + t + " SET a = array_append(a, 'z')" + where;
       case 11 -> "DO $$ BEGIN DELETE FROM " + t + " WHERE id = 1; INSERT INTO " + t + " (id, v) SELECT 9000000 + " + i + ", 'do'; END $$";
       case 12 -> "CREATE INDEX i" + i + " ON " + t + " (v)";
+      case 13 -> "ALTER TABLE " + t + " ADD c" + i + " int DEFAULT " + i;
+      case 14 -> "ALTER TABLE " + t + " ALTER v TYPE varchar(900)";
+      case 15 -> "ALTER TABLE " + t + " ALTER n TYPE numeric(20, 1)";
+      case 16 -> "ALTER TABLE " + t + " ADD CONSTRAINT k" + i + " CHECK (id > 0)";
       default -> "WITH x AS (DELETE FROM " + t + " WHERE id % 7 = 0 RETURNING id) INSERT INTO t0 (id, v) SELECT id + " + (20_000_000 * (i + 1)) + ", 'moved' FROM x";
     };
   }
