@@ -104,7 +104,7 @@ public final class Rules {
     }
     long rows = r.tables().stream().mapToLong(t -> t.inserted() + t.updated() + t.deleted()).sum();
     if (maxRows != null && rows > maxRows) found.add(new RuleResult("max-rows", null, null, 0, rows + " > " + maxRows, null));
-    if (undo && r.failure() == null && r.undo().status() != UndoStatus.VERIFIED) found.add(new RuleResult("undo", null, null, 0, "", null));
+    if (undo && r.failure() == null && r.undo().status() != UndoStatus.VERIFIED) found.add(new RuleResult("undo", null, null, 0, r.undo().reasons().isEmpty() ? "" : r.undo().reasons().get(0), null));
 
     List<Allowed> allowed = new ArrayList<>();
     sources.forEach((m, text) -> {

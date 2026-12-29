@@ -74,21 +74,44 @@ final class Undoing {
     for (Change c : of(Kind.EXTENSION)) if (c.before() == null) step("DROP EXTENSION " + c.after().name());
 
     // 2. Give back the names. Children keep their own rename for later, under the old table name.
+    // Two tables that swapped names need a step aside first.
+    Map<Change, String> aside = new HashMap<>();
+    Set<String> taken = new HashSet<>();
+    for (Change c : changes) if (c.renamed() && c.kind() == Kind.TABLE) taken.add(c.after().name());
+    for (Change c : changes) {
+      if (!c.renamed() || c.kind() != Kind.TABLE || !taken.contains(c.before().name())) continue;
+      String name = "pgpreview_aside_" + aside.size();
+      step("ALTER TABLE " + c.after().name() + " RENAME TO " + name);
+      aside.put(c, schema(c.after().name()) + "." + name);
+    }
     for (Change c : changes) {
       if (!c.renamed()) continue;
       String to = last(c.before().name());
       switch (c.kind()) {
         case SCHEMA -> step("ALTER SCHEMA " + c.after().name() + " RENAME TO " + to);
-        case TABLE -> rename("TABLE", c, to);
-        case SEQUENCE -> rename("SEQUENCE", c, to);
-        case TYPE -> rename("TYPE", c, to);
+        case TABLE -> rename("TABLE", c, aside.getOrDefault(c, c.after().name()), to);
+        case SEQUENCE -> rename("SEQUENCE", c, c.after().name(), to);
+        case TYPE -> rename("TYPE", c, c.after().name(), to);
         case INDEX -> { if (onlyRenamed(c)) step("ALTER INDEX " + c.after().name() + " RENAME TO " + to); }
         default -> { }
       }
     }
+    Set<String> columnsTaken = new HashSet<>();
+    for (Change c : of(Kind.COLUMN)) if (c.renamed()) columnsTaken.add(c.before().parent() + "." + c.after().name());
+    List<String> last = new ArrayList<>();
+    for (Change c : of(Kind.COLUMN)) {
+      if (!c.renamed()) continue;
+      String at = "ALTER TABLE " + c.before().parent() + " RENAME COLUMN ";
+      if (columnsTaken.contains(c.before().parent() + "." + c.before().name())) {
+        step(at + c.after().name() + " TO pgpreview_aside_" + last.size());
+        last.add(at + "pgpreview_aside_" + last.size() + " TO " + c.before().name());
+      } else {
+        step(at + c.after().name() + " TO " + c.before().name());
+      }
+    }
+    last.forEach(this::step);
     for (Change c : changes) {
       if (!c.renamed()) continue;
-      if (c.kind() == Kind.COLUMN) step("ALTER TABLE " + c.before().parent() + " RENAME COLUMN " + c.after().name() + " TO " + c.before().name());
       if (c.kind() == Kind.CONSTRAINT && onlyRenamed(c)) step("ALTER TABLE " + c.before().parent() + " RENAME CONSTRAINT " + c.after().name() + " TO " + c.before().name());
     }
 
@@ -210,8 +233,7 @@ final class Undoing {
     return c.kind() == Kind.INDEX || !c.altered();
   }
 
-  private void rename(String what, Change c, String to) {
-    String from = c.after().name();
+  private void rename(String what, Change c, String from, String to) {
     String oldSchema = schema(c.before().name());
     if (!oldSchema.equals(schema(from))) {
       step("ALTER " + what + " " + from + " SET SCHEMA " + oldSchema);

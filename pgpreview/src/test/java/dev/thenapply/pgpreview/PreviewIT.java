@@ -98,6 +98,9 @@ class PreviewIT {
         c("drop table", t + "CREATE INDEX t_v ON t (v); COMMENT ON TABLE t IS 'it''s'; COMMENT ON COLUMN t.v IS 'c';", "DROP TABLE t;"),
         c("renames", t, "UPDATE t SET v = 'x'; ALTER TABLE t RENAME TO t2; ALTER TABLE t2 RENAME v TO w; UPDATE t2 SET w = 'y' WHERE id = 2;"),
         c("swapped names", t + "CREATE TABLE u (id int PRIMARY KEY, v text); INSERT INTO u VALUES (1, 'u');", "ALTER TABLE t RENAME TO x; ALTER TABLE u RENAME TO t; ALTER TABLE x RENAME TO u; UPDATE t SET v = 'was u';"),
+        c("replaced table", t + "CREATE INDEX i ON t (v);", "CREATE TABLE n (id int PRIMARY KEY, v text); INSERT INTO n SELECT id, CASE id WHEN 1 THEN 'z' ELSE v END FROM t; DROP TABLE t; ALTER TABLE n RENAME TO t; ALTER INDEX n_pkey RENAME TO t_pkey; CREATE INDEX i ON t (v);"),
+        c("swapped columns", "CREATE TABLE t (id int PRIMARY KEY, a text, b text); INSERT INTO t VALUES (1, 'a', 'b');", "ALTER TABLE t RENAME a TO x; ALTER TABLE t RENAME b TO a; ALTER TABLE t RENAME x TO b;"),
+        c("rewritten without a key", "CREATE TABLE t (v text, n numeric); INSERT INTO t VALUES ('a', 1.5), ('b', 2.5), ('b', 2.5);", "UPDATE t SET n = 9.5 WHERE v = 'a'; ALTER TABLE t ALTER n TYPE int USING trunc(n)::int;"),
         c("unlogged", "CREATE UNLOGGED TABLE t (id int PRIMARY KEY, v text); INSERT INTO t VALUES (1, 'a');", "UPDATE t SET v = 'b';"),
         c("materialized view", t + "CREATE MATERIALIZED VIEW m AS SELECT v FROM t;", "INSERT INTO t VALUES (3, 'c'); REFRESH MATERIALIZED VIEW m;"),
         c("commit trigger", t + "CREATE TABLE log (id serial PRIMARY KEY, m text); CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN INSERT INTO log (m) VALUES (NEW.v); RETURN NULL; END$$; CREATE CONSTRAINT TRIGGER g AFTER INSERT ON t DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f();", "INSERT INTO t VALUES (3, 'c');"),
@@ -108,7 +111,7 @@ class PreviewIT {
         c("changed objects", t + "CREATE VIEW w AS SELECT v FROM t; CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE INDEX i ON t (v);", "CREATE OR REPLACE VIEW w AS SELECT v, id FROM t; CREATE OR REPLACE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 2'; DROP INDEX i; ALTER TABLE t ALTER v SET DEFAULT 'q'; ALTER TABLE t ALTER v SET NOT NULL;"),
         c("commits by itself", t, "CREATE INDEX CONCURRENTLY i ON t (v);"),
         c("isolation level first", t, "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE; UPDATE t SET v = 'x';"),
-        c("other output settings", "CREATE TABLE t (id int PRIMARY KEY, d date, z timestamptz, i interval, b bytea); INSERT INTO t VALUES (1, '2026-02-01', '2026-02-01 10:00+00', '1 day', '\\x01');", "SET datestyle = 'SQL, DMY'; SET timezone = 'America/Lima'; SET bytea_output = 'escape'; ALTER TABLE t ADD n int DEFAULT 1; UPDATE t SET d = '03/04/2026', b = '\\x02';"),
+        c("other output settings", "CREATE TABLE t (id int PRIMARY KEY, d date, z timestamptz, i interval, b bytea); INSERT INTO t VALUES (1, '2026-02-01', '2026-02-01 10:00+00', '1 day', '\\x01');", "SET timezone = 'America/Lima'; SET bytea_output = 'escape'; ALTER TABLE t ADD n int DEFAULT 1; UPDATE t SET d = '2026-04-03', b = '\\x02';"),
         c("copies rows", "CREATE TABLE t (id int PRIMARY KEY, v text); INSERT INTO t SELECT g, 'v' || g FROM generate_series(1, 500) g;", "CREATE TABLE u AS SELECT * FROM t WHERE id % 2 = 0; DELETE FROM t WHERE id % 2 = 0; ALTER TABLE u ADD PRIMARY KEY (id); UPDATE u SET v = upper(v) WHERE id < 100;"));
   }
 

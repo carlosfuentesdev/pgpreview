@@ -251,7 +251,7 @@ public final class Json {
     if (c == String.class && v instanceof String) return v;
     if (c == boolean.class && v instanceof Boolean) return v;
     try {
-      if (c == int.class && v instanceof Num n) return Integer.parseInt(n.text());
+      if ((c == int.class || c == Integer.class) && v instanceof Num n) return Integer.parseInt(n.text());
       if (c == long.class && v instanceof Num n) return Long.parseLong(n.text());
     } catch (NumberFormatException e) {
       throw wrong(at);

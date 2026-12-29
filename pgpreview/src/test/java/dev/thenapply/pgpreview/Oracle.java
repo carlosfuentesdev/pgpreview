@@ -62,9 +62,9 @@ final class Oracle {
       Set<String> names = new TreeSet<>(a.keySet());
       names.addAll(b.keySet());
       Set<String> renamed = new TreeSet<>();
-      report.schema().stream().filter(c -> c.action() == PreviewReport.SchemaAction.RENAMED || c.kind().equals("column")).forEach(c -> {
+      report.schema().stream().filter(c -> c.kind().equals("column") || c.action() == PreviewReport.SchemaAction.RENAMED).forEach(c -> {
         renamed.add(table(c.name(), c.kind()));
-        if (c.before() != null) renamed.add(table(c.before(), c.kind()));
+        if (c.action() == PreviewReport.SchemaAction.RENAMED) renamed.add(table(c.before(), c.kind()));
       });
       for (String t : names) {
         if (renamed.contains(t)) continue; // Lines are not comparable when the columns or the name change.

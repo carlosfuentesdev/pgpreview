@@ -544,18 +544,60 @@ public final class Engine {
 
   // ---- report ----------------------------------------------------------------------------------
 
+  /** Tables dropped and created again under the same name: new identifier by old one. */
+  private static Map<Long, Long> replaced(Observation o) {
+    Map<Long, Long> out = new TreeMap<>();
+    for (Table b : o.before.values()) {
+      if (o.after.containsKey(b.oid())) continue;
+      for (Table a : o.after.values()) if (!o.before.containsKey(a.oid()) && a.display().equals(b.display())) out.put(b.oid(), a.oid());
+    }
+    return out;
+  }
+
+  /** Reads "copy to a new table, drop the old one, rename" as what it means for the rows. */
+  private static Lineage merged(Observation o, Table before, Table after) {
+    var numbers = before.numbers();
+    List<Map<Integer, String>> was = o.rows.get(before.oid()).rows().stream().map(r -> r.original).filter(Objects::nonNull).toList();
+    List<Map<Integer, String>> is = new ArrayList<>();
+    var now = o.rows.get(after.oid());
+    for (var r : now == null ? List.<Map<Integer, String>>of() : now.values()) {
+      Map<Integer, String> row = new TreeMap<>();
+      after.columns().forEach(c -> row.put(numbers.getOrDefault(c.name(), c.num() + 10_000), r.get(c.num())));
+      is.add(row);
+    }
+    int by = o.watch.moments.stream().filter(m -> !m.tables.containsKey(before.oid())).map(m -> m.id).findFirst().orElse(0);
+    Lineage l = Lineage.of(was);
+    l.reread(is, before.key(), false, by, null);
+    return l;
+  }
+
+  /** The new table described with the column numbers of the one it replaces. */
+  private static Table renumbered(Table before, Table after) {
+    var numbers = before.numbers();
+    return new Table(after.oid(), after.schema(), after.name(), after.kind(), after.persistence(), after.identity(), after.file(),
+        after.columns().stream().map(c -> new Tables.Column(numbers.getOrDefault(c.name(), c.num() + 10_000), c.name(), c.type(), c.key(), c.generated())).toList());
+  }
+
   private List<TableChange> tables(Observation o, Map<Long, Set<Integer>> unstable, boolean synthetic) {
     List<TableChange> out = new ArrayList<>();
-    for (var e : o.rows.entrySet()) {
-      Table before = o.before.get(e.getKey());
-      Table after = o.after.get(e.getKey());
+    var replaced = replaced(o);
+    for (var entry : o.rows.entrySet()) {
+      if (replaced.containsValue(entry.getKey())) continue;
+      Table before = o.before.get(entry.getKey());
+      Table after = o.after.get(entry.getKey());
+      var e = entry;
+      if (replaced.containsKey(entry.getKey())) {
+        Table now = o.after.get(replaced.get(entry.getKey()));
+        e = Map.entry(entry.getKey(), merged(o, before, now));
+        after = renumbered(before, now);
+      }
       if ((after == null ? before : after).kind() == 'm' && before != null && after != null) continue;
       Set<Integer> shared = new HashSet<>();
       if (before != null && after != null) {
         shared.addAll(before.byNumber().keySet());
         shared.retainAll(after.byNumber().keySet());
       }
-      long[] n = new long[3];
+      long[] n = new long[Operation.values().length];
       List<RowChange> rows = new ArrayList<>();
       for (var r : e.getValue().rows()) {
         Operation op;
@@ -614,14 +656,24 @@ public final class Engine {
 
   private static List<SchemaChange> schema(Observation o) {
     List<SchemaChange> out = new ArrayList<>();
+    var replaced = replaced(o);
     for (var c : Schema.withoutParts(Schema.diff(o.schemaBefore, o.schemaAfter))) {
       var b = c.before();
       var a = c.after();
+      if (c.kind() == Schema.Kind.TABLE && a == null && replaced.containsKey(b.oid())) {
+        out.add(new SchemaChange(SchemaAction.CHANGED, "table", b.display(), columns(o.before.get(b.oid())), columns(o.after.get(replaced.get(b.oid()))), 0));
+        continue;
+      }
+      if (c.kind() == Schema.Kind.TABLE && b == null && replaced.containsValue(a.oid())) continue;
       SchemaAction action = b == null ? SchemaAction.ADDED : a == null ? SchemaAction.REMOVED : c.altered() ? SchemaAction.CHANGED : SchemaAction.RENAMED;
       out.add(new SchemaChange(action, c.kind().text(), (a == null ? b : a).display(),
           b == null ? null : action == SchemaAction.RENAMED ? b.display() : b.definition(), a == null ? null : action == SchemaAction.RENAMED ? a.display() : a.definition(), values(o, c)));
     }
     return out;
+  }
+
+  private static String columns(Table t) {
+    return t.columns().stream().map(c -> c.name() + " " + c.type()).collect(java.util.stream.Collectors.joining(", "));
   }
 
   /** How many rows had, got or changed a value in this column. */

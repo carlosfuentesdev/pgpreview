@@ -136,8 +136,10 @@ final class Schema {
     // Dropped and created again under the same name: one change, not two.
     Map<String, Item> byPath = new LinkedHashMap<>();
     left.values().forEach(i -> byPath.put(i.path(), i));
+    Set<String> gone = new HashSet<>();
+    for (Item b : removed) if (b.kind() == Kind.TABLE) gone.add(b.name());
     for (Item b : removed) {
-      Item a = b.kind() == Kind.TABLE || b.kind() == Kind.COLUMN ? null : byPath.remove(b.path());
+      Item a = b.kind() == Kind.TABLE || b.kind() == Kind.COLUMN || gone.contains(b.parent()) ? null : byPath.remove(b.path());
       if (a == null) out.add(new Change(b, null));
       else if (!a.definition().equals(b.definition())) out.add(new Change(b, a));
       if (a != null) left.remove(key(a));

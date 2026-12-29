@@ -127,7 +127,7 @@ final class Watch extends BaseCallback implements AutoCloseable {
     }
     sources.put(current, text);
     lines = new Sql.Lines(text);
-    pid = Db.one(c, "SELECT pg_catalog.pg_backend_pid()");
+    pid = String.valueOf(c.unwrap(org.postgresql.PGConnection.class).getBackendPID()); // Not a query: SET TRANSACTION may come first.
     held = Set.of();
     counters = Map.of();
     opening = position(watcher);

@@ -86,7 +86,7 @@ final class Lineage {
     boolean keyed = !key.isEmpty() && old.stream().allMatch(r -> r.now.keySet().containsAll(key));
     List<Row> matched = new ArrayList<>(rows.size());
     if (sameOrder && old.size() == rows.size()) {
-      matched.addAll(old);
+      matched.addAll(paired(old, rows, key));
     } else {
       Map<String, Deque<Row>> by = new HashMap<>();
       for (Row r : old) by.computeIfAbsent(keyed ? text(r.now, key) : r.now.toString(), k -> new ArrayDeque<>()).add(r);
@@ -104,12 +104,43 @@ final class Lineage {
       if (r == null) {
         insert(value, statement, via);
       } else {
-        live.add(r);
         if (!r.now.equals(value)) replace(r, value, statement, via);
+        live.add(r);
       }
     }
     Set<Row> kept = new LinkedHashSet<>(live);
     for (Row r : old) if (!kept.contains(r)) bury(r, statement, via);
+  }
+
+  /**
+   * The same rows after their table was rewritten. The key tells which is which; if the rewrite
+   * changed it, the columns that kept their values do, and the physical order breaks the ties.
+   */
+  private static List<Row> paired(List<Row> old, List<Map<Integer, String>> rows, List<Integer> key) {
+    List<Integer> by = key;
+    if (by.isEmpty() || !sameValues(old, rows, by)) {
+      Set<Integer> shared = new java.util.TreeSet<>(old.isEmpty() ? Set.of() : old.get(0).now.keySet());
+      shared.removeIf(c -> !sameValues(old, rows, List.of(c)));
+      by = List.copyOf(shared);
+      if (!sameValues(old, rows, by)) return old;
+    }
+    Map<String, Deque<Row>> known = new HashMap<>();
+    for (Row r : old) known.computeIfAbsent(text(r.now, by), k -> new ArrayDeque<>()).add(r);
+    List<Row> out = new ArrayList<>(rows.size());
+    for (var row : rows) out.add(known.get(text(row, by)).poll());
+    return out;
+  }
+
+  private static boolean sameValues(List<Row> old, List<Map<Integer, String>> rows, List<Integer> columns) {
+    Map<String, Integer> count = new HashMap<>();
+    for (Row r : old) {
+      if (!r.now.keySet().containsAll(columns)) return false;
+      count.merge(text(r.now, columns), 1, Integer::sum);
+    }
+    for (var row : rows) {
+      if (!row.keySet().containsAll(columns) || count.merge(text(row, columns), -1, Integer::sum) < 0) return false;
+    }
+    return true;
   }
 
   /** Without a key, the same number of rows gone and arrived is read as rows that changed. */
@@ -133,6 +164,8 @@ final class Lineage {
   private void replace(Row r, Map<Integer, String> next, int statement, String via) {
     if (index != null) unindex(r);
     r.now = next;
+    live.remove(r); // PostgreSQL writes the new version after the others, and the order matters later.
+    live.add(r);
     r.authors.add(statement);
     if (via != null) r.via = via;
     if (index != null) index.computeIfAbsent(indexKey(next), k -> new ArrayDeque<>()).add(r);
