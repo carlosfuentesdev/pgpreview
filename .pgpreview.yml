@@ -1,0 +1,3 @@
+# pgpreview runs on its own example: see examples/courses.
+image: postgres:18
+migrations: [examples/courses/src/main/resources/db/migration]

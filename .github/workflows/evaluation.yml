@@ -1,0 +1,69 @@
+# Previews every migration of eight open source projects. The files are downloaded at a fixed
+# commit and never copied here; the results hold counts and file names.
+name: evaluation
+on:
+  workflow_dispatch:
+  push:
+    branches: [evaluacion]
+permissions:
+  contents: read
+concurrency:
+  group: evaluation
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: {distribution: temurin, java-version: '21', cache: maven}
+      - run: mvn -B -q -ntp -Pevaluation -DskipTests -pl evaluation -am package
+      - run: tar cf evaluation.tar -C evaluation/target classes dependency
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: evaluation, path: evaluation.tar, retention-days: 1}
+  project:
+    needs: build
+    # A project that cannot be read is a result to write down, not a failure of this repository.
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: hmpps-0, shard: 0, shards: 3, repo: ministryofjustice/hmpps-interventions-service, ref: 6a637c2c06, dirs: src/main/resources/db/migration}
+          - {id: hmpps-1, shard: 1, shards: 3, repo: ministryofjustice/hmpps-interventions-service, ref: 6a637c2c06, dirs: src/main/resources/db/migration}
+          - {id: hmpps-2, shard: 2, shards: 3, repo: ministryofjustice/hmpps-interventions-service, ref: 6a637c2c06, dirs: src/main/resources/db/migration}
+          - {id: credhub, repo: cloudfoundry/credhub, ref: 9f5dae0be6, dirs: applications/credhub-api/src/main/resources/db/migration/postgres}
+          - {id: uaa, repo: cloudfoundry/uaa, ref: c857c167f9, dirs: server/src/main/resources/org/cloudfoundry/identity/uaa/db/postgresql}
+          - {id: marquez, repo: MarquezProject/marquez, ref: 180f37b223, dirs: api/src/main/resources/marquez/db/migration}
+          - {id: dependency-track, repo: DependencyTrack/dependency-track, ref: f1f870cf74, dirs: migration/src/main/resources/org/dependencytrack/migration}
+          - {id: conductor, repo: conductor-oss/conductor, ref: 86ffb37d05, dirs: 'postgres-persistence/src/main/resources/db/migration_postgres,postgres-persistence/src/main/resources/db/migration_postgres_data'}
+          - {id: cwa, repo: corona-warn-app/cwa-server, ref: c61d55f6f8, dirs: 'common/persistence/src/main/resources/db/migration,common/persistence/src/main/resources/db/specific/postgresql', roles: 'cwa_chgs_upload,cwa_distribution,cwa_federation_callback,cwa_federation_download,cwa_federation_upload,cwa_submission'}
+          - {id: hawkbit, repo: eclipse-hawkbit/hawkbit, ref: a9100fc922, dirs: hawkbit-repository/hawkbit-repository-jpa-flyway/src/main/resources/db/migration/POSTGRESQL}
+    name: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, path: own}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: {distribution: temurin, java-version: '21'}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: evaluation}
+      - run: tar xf evaluation.tar
+      - name: Fetch only the migrations, at a fixed commit
+        env: {REPO: '${{ matrix.repo }}', REF: '${{ matrix.ref }}', DIRS: '${{ matrix.dirs }}'}
+        run: |
+          git clone -q --filter=blob:none --no-checkout "https://github.com/$REPO" project
+          cd project
+          git sparse-checkout set --no-cone $(echo "$DIRS" | tr ',' ' ' | sed 's#[^ ]*#/&/#g')
+          git checkout -q "$REF"
+      - env: {REPO: '${{ matrix.repo }}', DIRS: '${{ matrix.dirs }}', ROLES: '${{ matrix.roles }}', SHARD: '${{ matrix.shard || 0 }}', SHARDS: '${{ matrix.shards || 1 }}', ID: '${{ matrix.id }}'}
+        run: java -cp 'classes:dependency/*' evaluation.Main "$REPO" "$(echo "$DIRS" | sed 's#[^,]*#project/&#g')" "$ROLES" "$SHARD" "$SHARDS" "$ID.jsonl"
+      - if: '!matrix.shard'
+        env: {DIRS: '${{ matrix.dirs }}', ID: '${{ matrix.id }}'}
+        run: bash own/evaluation/linters.sh "$ID-linters.jsonl" $(echo "$DIRS" | tr ',' ' ' | sed 's#[^ ]*#project/&#g')
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: 'results-${{ matrix.id }}', path: '*.jsonl', retention-days: 14}

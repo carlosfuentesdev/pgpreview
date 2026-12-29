@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>dev.thenapply</groupId>
+  <artifactId>pgpreview-parent</artifactId>
+  <version>${revision}</version>
+  <packaging>pom</packaging>
+  <name>pgpreview (parent)</name>
+  <description>See what a PostgreSQL migration really changes before you merge it.</description>
+  <url>https://github.com/carlosfuentesdev/pgpreview</url>
+  <inceptionYear>2026</inceptionYear>
+  <licenses>
+    <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
+  </licenses>
+  <developers>
+    <developer><id>carlosfuentesdev</id><name>Carlos Fuentes</name><url>https://thenapply.dev</url></developer>
+  </developers>
+  <scm>
+    <url>https://github.com/carlosfuentesdev/pgpreview</url>
+    <connection>scm:git:https://github.com/carlosfuentesdev/pgpreview.git</connection>
+    <tag>HEAD</tag>
+  </scm>
+
+  <modules>
+    <module>pgpreview</module>
+    <module>pgpreview-junit</module>
+    <module>pgpreview-cli</module>
+  </modules>
+
+  <profiles>
+    <!-- Runs the tool on migrations of real projects. Not part of any release. -->
+    <profile><id>evaluation</id><modules><module>evaluation</module></modules></profile>
+    <!-- What Maven Central asks for: sources, javadoc and signatures. The signature key comes from the environment. -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-source-plugin</artifactId><version>3.4.0</version>
+            <executions><execution><id>sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions></plugin>
+          <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-javadoc-plugin</artifactId><version>3.12.0</version>
+            <configuration><doclint>all,-missing</doclint><failOnWarnings>true</failOnWarnings><excludePackageNames>dev.thenapply.pgpreview.internal</excludePackageNames></configuration>
+            <executions><execution><id>javadoc</id><goals><goal>jar</goal></goals></execution></executions></plugin>
+          <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-gpg-plugin</artifactId><version>3.2.8</version>
+            <configuration><signer>bc</signer></configuration>
+            <executions><execution><id>sign</id><phase>verify</phase><goals><goal>sign</goal></goals></execution></executions></plugin>
+          <plugin><groupId>org.sonatype.central</groupId><artifactId>central-publishing-maven-plugin</artifactId><version>0.12.0</version><extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <!-- It waits there, checked but not public, until somebody presses Publish. -->
+              <autoPublish>false</autoPublish>
+              <waitUntil>validated</waitUntil>
+              <deploymentName>pgpreview ${revision}</deploymentName>
+              <excludeArtifacts><excludeArtifact>pgpreview-parent</excludeArtifact><excludeArtifact>pgpreview-cli</excludeArtifact></excludeArtifacts>
+            </configuration></plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+
+  <properties>
+    <revision>0.1.0-SNAPSHOT</revision>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.build.outputTimestamp>2026-12-29T00:00:00Z</project.build.outputTimestamp>
+    <!-- The libraries compile against the oldest supported versions; CI also tests the newest. -->
+    <flyway.version>12.11.0</flyway.version>
+    <junit.version>5.13.4</junit.version>
+    <postgresql.version>42.7.15</postgresql.version>
+    <testcontainers.version>2.0.5</testcontainers.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency><groupId>org.junit</groupId><artifactId>junit-bom</artifactId><version>${junit.version}</version><type>pom</type><scope>import</scope></dependency>
+      <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId><version>${flyway.version}</version></dependency>
+      <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId><version>${flyway.version}</version></dependency>
+      <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>${postgresql.version}</version></dependency>
+      <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers</artifactId><version>${testcontainers.version}</version></dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.15.0</version>
+          <configuration><parameters>true</parameters><showWarnings>true</showWarnings><compilerArgs><arg>-Xlint:all,-processing,-serial,-try</arg></compilerArgs></configuration></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.4</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.5.0</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-shade-plugin</artifactId><version>3.6.1</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>3.5.4</version>
+          <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions></plugin>
+      </plugins>
+    </pluginManagement>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId><artifactId>flatten-maven-plugin</artifactId><version>1.7.3</version>
+        <!-- The published modules carry a complete pom, so the parent does not need publishing. -->
+        <configuration><flattenMode>ossrh</flattenMode><updatePomFile>true</updatePomFile></configuration>
+        <executions>
+          <execution><id>flatten</id><phase>process-resources</phase><goals><goal>flatten</goal></goals></execution>
+          <execution><id>flatten.clean</id><phase>clean</phase><goals><goal>clean</goal></goals></execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
