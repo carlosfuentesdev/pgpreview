@@ -69,7 +69,8 @@ class RandomMigrationsIT {
       case 3 -> "UPDATE " + t + " SET id = id + " + (1000 * (i + 1)) + where;
       case 4, 5 -> "DELETE FROM " + t + where;
       case 6 -> "INSERT INTO " + t + " (id, v) SELECT g, " + text(r) + " FROM generate_series(" + (100_000 * (i + 1)) + ", " + (100_000 * (i + 1) + r.nextInt(20)) + ") g";
-      case 7 -> "INSERT INTO t0 (id, v, n) SELECT id + " + (10_000_000 * (i + 1)) + ", v, n FROM " + t + where;
+      // The tables without a key repeat some ids, and t0 may have one. Powers of two never add up to the same.
+      case 7 -> "INSERT INTO t0 (id, v, n) SELECT DISTINCT ON (id) id + " + (5_000_000 << i) + ", v, n FROM " + t + where;
       case 8 -> "TRUNCATE " + t;
       case 9 -> "CREATE TABLE made" + i + " AS SELECT * FROM " + t + where;
       case 10 -> "UPDATE " + t + " SET a = array_append(a, 'z')" + where;
@@ -79,7 +80,7 @@ class RandomMigrationsIT {
       case 14 -> "ALTER TABLE " + t + " ALTER v TYPE varchar(900)";
       case 15 -> "ALTER TABLE " + t + " ALTER n TYPE numeric(20, 1)";
       case 16 -> "ALTER TABLE " + t + " ADD CONSTRAINT k" + i + " CHECK (id > 0)";
-      default -> "WITH x AS (DELETE FROM " + t + " WHERE id % 7 = 0 RETURNING id) INSERT INTO t0 (id, v) SELECT id + " + (20_000_000 * (i + 1)) + ", 'moved' FROM x";
+      default -> "WITH x AS (DELETE FROM " + t + " WHERE id % 7 = 0 RETURNING id) INSERT INTO t0 (id, v) SELECT DISTINCT id + " + (5_000_000 << i) + ", 'moved' FROM x";
     };
   }
 }

@@ -177,8 +177,8 @@ final class Watch extends BaseCallback implements AutoCloseable {
       m.tables = Tables.read(c, settings.historyTable());
       for (var t : m.tables.values()) {
         var was = tables.get(t.oid());
-        long[] n = count.getOrDefault(t.oid(), new long[4]);
-        long[] p = counters.getOrDefault(t.oid(), new long[4]);
+        long[] n = count.getOrDefault(t.oid(), new long[5]);
+        long[] p = counters.getOrDefault(t.oid(), new long[5]);
         // A statement that already committed took its counters with it.
         boolean wrote = auto || n[1] != p[1] || n[2] != p[2] || n[3] != p[3];
         boolean moved = was != null && was.file() != t.file();
@@ -186,7 +186,9 @@ final class Watch extends BaseCallback implements AutoCloseable {
         boolean emptied = m.sql != null && Sql.kind(m.sql).equals("TRUNCATE");
         if (first.containsKey(t.oid()) && moved && !emptied) m.rewrites.add(t.display());
         if (first.containsKey(t.oid()) && n[0] != p[0] && m.sql != null && !Sql.worksOnRows(m.sql) && !emptied) m.scans.add(t.display());
-        boolean blind = !t.followed() && (wrote || moved || was == null);
+        // TRUNCATE keeps the file of a table that was rewritten in the same transaction, and counts nothing.
+        boolean cleared = p[4] > 0 && n[4] == 0;
+        boolean blind = !t.followed() && (wrote || moved || cleared || was == null);
         if (blind || reshaped || (moved && !emptied)) {
           m.reread.put(t.oid(), Tables.rows(c, t));
           if (reshaped || moved) m.sameOrder.add(t.oid());
@@ -224,9 +226,10 @@ final class Watch extends BaseCallback implements AutoCloseable {
 
   private static Map<Long, long[]> counters(Connection c) throws SQLException {
     Map<Long, long[]> out = new HashMap<>();
-    for (var r : Db.query(c, "SELECT relid, seq_scan, n_tup_ins, n_tup_upd, n_tup_del FROM pg_catalog.pg_stat_xact_all_tables WHERE relid >= 16384")) {
+    for (var r : Db.query(c, "SELECT relid, seq_scan, n_tup_ins, n_tup_upd, n_tup_del, COALESCE(pg_catalog.pg_relation_size(relid), 0) AS size"
+        + " FROM pg_catalog.pg_stat_xact_all_tables WHERE relid >= 16384")) {
       out.put(Long.parseLong(r.get("relid")), new long[] {Long.parseLong(r.get("seq_scan")), Long.parseLong(r.get("n_tup_ins")),
-          Long.parseLong(r.get("n_tup_upd")), Long.parseLong(r.get("n_tup_del"))});
+          Long.parseLong(r.get("n_tup_upd")), Long.parseLong(r.get("n_tup_del")), Long.parseLong(r.get("size"))});
     }
     return out;
   }
