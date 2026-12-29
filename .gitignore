@@ -1,0 +1,8 @@
+target/
+out/
+.idea/
+.vscode/
+*.iml
+.fuse_hidden*
+# Local working plan, not published
+/docs/plan.md
