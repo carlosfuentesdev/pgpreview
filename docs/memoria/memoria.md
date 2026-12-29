@@ -130,8 +130,8 @@ Saber qué cambió es fácil: se comparan las tablas. Saber **qué sentencia** l
 
 PostgreSQL puede contar cada cambio de fila a través de su registro de escritura. El método habitual, crear una
 publicación, resultó inservible: con ella activa, PostgreSQL rechaza borrar o actualizar filas en tablas sin clave
-primaria. En las pruebas previas hizo fallar entre 9 de 14 y 10 de 16 migraciones que sin observar funcionaban. Se eligió
-otro formato, `test_decoding`, que no necesita publicación: rompió cero.
+primaria. De los casos escritos para probarlo, que sin observar funcionaban, hizo fallar 9 de 14 en PostgreSQL 15 a 17
+y 10 de 16 en 18 y 19. Se eligió otro formato, `test_decoding`, que no necesita publicación: no rompió ninguno.
 
 Aun así, el registro no lo cuenta todo:
 
