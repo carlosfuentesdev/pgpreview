@@ -23,7 +23,7 @@ It adds "Containers". It also drops "Continuous integration", which another migr
 since this one was written. The tests pass, because nothing is broken. pgpreview compares the rows
 and says it:
 
-> **⚠ `course` · id 12 · `topics`: 1 item is removed** · line 2
+> **⚠ `course` · id 12 · `topics`: 1 item is removed** · line 1
 >
 > | | |
 > |---|---|
@@ -38,6 +38,8 @@ answer another question, whether the statement is safe to run on a busy table. T
 together with this.
 
 ## Quick start
+
+> Version 0.1.0 is not available yet: what follows will work when it is published.
 
 ```yaml
 # .github/workflows/migrations.yml
@@ -82,7 +84,9 @@ It then runs the migrations again with nobody watching and checks that the end i
 
 ## Options
 
-In `.pgpreview.yml`, which is read from the base branch, so a pull request cannot relax it:
+In `.pgpreview.yml`, which is read from the base branch, so a pull request cannot relax it. The first
+time, when the base branch does not have the file yet, the one in the pull request is used and the
+comment says so; that one cannot turn on `superuser` or turn off `isolated`.
 
 ```yaml
 image: postgres:16            # the version you use in production; 15 to 19
@@ -109,7 +113,7 @@ comment always shows it:
 |---|---|---|
 | `image` | `postgres:18` | Any image based on the official one, such as `pgvector/pgvector:pg18` |
 | `migrations` | found | Folders, if there are several |
-| `bootstrap` | | SQL that runs first as superuser: extensions, roles |
+| `bootstrap` | | SQL that runs first as superuser: extensions, roles. The files must already be on the base branch |
 | `seed` | | SQL that runs after the migrations of the main branch |
 | `roles`, `schemas`, `placeholders`, `history-table`, `out-of-order`, `mixed`, `placeholder-replacement` | as in Flyway | |
 | `rules` | none | `delete`, `update`, `drop`, `list-loss`, `rewrite`, `block-reads`, `block-writes` take `true` or a list of tables. Also `max-rows: 500` and `undo: true` |

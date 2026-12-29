@@ -15,7 +15,9 @@ import dev.thenapply.pgpreview.PreviewReport.Failure;
 import dev.thenapply.pgpreview.PreviewReport.Undo;
 import dev.thenapply.pgpreview.PreviewReport.UndoStatus;
 import dev.thenapply.pgpreview.report.Json;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -77,6 +79,32 @@ class CliTest {
     assertEquals(2, new Main(Map.of()).run("run", "--base", dir.toString()));
     assertEquals(2, new Main(Map.of()).run("run", "--bose", dir.toString()));
     assertEquals(0, new Main(Map.of()).run("--help"));
+
+    // Without options on the base branch, those of the pull request cannot lower the protection.
+    Files.writeString(dir.resolve("head/api/src/main/resources/db/migration/V2__b.sql"), "SELECT 2;");
+    Files.writeString(dir.resolve("head/a.sql"), "SELECT 3;");
+    for (String refused : List.of("superuser: true", "isolated: false", "bootstrap: a.sql")) {
+      Files.writeString(dir.resolve("head/.pgpreview.yml"), refused);
+      assertTrue(refusal().contains("on the base branch first"), refused);
+    }
+    Files.writeString(dir.resolve("head/.pgpreview.yml"), "timeout-seconds: soon");
+    assertTrue(refusal().contains("timeout-seconds"));
+    assertTrue(Files.exists(dir.resolve("options-from-pull-request")));
+    Files.copy(dir.resolve("head/.pgpreview.yml"), dir.resolve("base/.pgpreview.yml"));
+    assertTrue(refusal().contains("timeout-seconds"));
+    assertFalse(Files.exists(dir.resolve("options-from-pull-request")));
+  }
+
+  private String refusal() {
+    PrintStream err = System.err;
+    var said = new ByteArrayOutputStream();
+    System.setErr(new PrintStream(said, true, StandardCharsets.UTF_8));
+    try {
+      assertEquals(2, new Main(Map.of()).run("run", "--base", dir.resolve("base").toString(), "--head", dir.resolve("head").toString(), "--report", dir.resolve("r.json").toString()));
+    } finally {
+      System.setErr(err);
+    }
+    return said.toString(StandardCharsets.UTF_8);
   }
 
   /** A small GitHub that remembers what it was asked. */
@@ -124,9 +152,12 @@ class CliTest {
       assertTrue(hub.calls.get(0).startsWith("POST /repos/me/app/issues/7/comments"), hub.calls::toString);
       assertFalse(hub.calls.get(0).contains("<b>"));
       assertFalse(hub.calls.get(0).contains("@evil"));
+      assertFalse(hub.calls.get(0).contains("its author chose them"));
+      Files.writeString(dir.resolve("options-from-pull-request"), "");
       hub.comments = "[{\"id\": 1, \"user\": {\"type\": \"User\"}, \"body\": \"<!-- pgpreview --> fake\"}, {\"id\": 2, \"user\": {\"type\": \"Bot\"}, \"body\": \"<!-- pgpreview -->\\nold\"}]";
       hub.comment(OWN);
       assertTrue(hub.calls.get(1).startsWith("PATCH /repos/me/app/issues/comments/2 "), hub.calls::toString);
+      assertTrue(hub.calls.get(1).contains("its author chose them"));
     }
   }
 

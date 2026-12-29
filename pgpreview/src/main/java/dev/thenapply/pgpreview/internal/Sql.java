@@ -136,6 +136,11 @@ final class Sql {
     return s.length() <= max ? s : s.substring(0, max - 1) + "…";
   }
 
+  /** What a statement of the undo script acts on, without the values it carries. */
+  static String target(String sql) {
+    return brief(sql, 90).split(" (?:SET|VALUES|WHERE|OVERRIDING) ")[0];
+  }
+
   /** Line of each statement in its file, found in order; 0 when the text is not there as is. */
   static final class Lines {
     private final String text;

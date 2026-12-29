@@ -71,7 +71,7 @@ Son herramientas complementarias: aquellas responden a si la sentencia es segura
 # Qué hace
 
 ```
- AVISO  course · id 12 · topics: se quita 1 elemento · línea 2
+ AVISO  course · id 12 · topics: se quita 1 elemento · línea 1
 
    Quitado       Continuous integration
    Añadido       Containers
@@ -206,6 +206,8 @@ misma máquina. Lo que más pesa no es comparar filas, sino arrancar los servido
   tanda, en PostgreSQL 15 y en 18.
 - **Todo lo que escribe el autor se trata como hostil.** Las migraciones corren sin superusuario, en un contenedor sin
   salida a internet y con límites de memoria y procesos. El texto que llega al comentario se escapa.
+- **Las opciones se leen de la rama base**, para que una pull request no relaje sus propias reglas. Si la rama base aún no
+  tiene ese fichero, se usa el de la pull request, el comentario lo dice y no se le permite quitar protecciones.
 - **Los forks no reciben permisos.** Un flujo ejecuta sin ellos y otro, que no ejecuta nada de la pull request, comenta.
 - **Análisis estático** con CodeQL para Java y para los flujos de GitHub Actions.
 - **Origen verificable.** El programa que descarga la acción se comprueba con su huella SHA-256, que está en el propio

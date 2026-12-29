@@ -23,7 +23,7 @@ Añade «Containers». También quita «Continuous integration», que otra migra
 después de que se escribiera esta. Las pruebas pasan, porque nada se ha roto. pgpreview compara las
 filas y lo dice:
 
-> **⚠ `course` · id 12 · `topics`: se quita 1 elemento** · línea 2
+> **⚠ `course` · id 12 · `topics`: se quita 1 elemento** · línea 1
 >
 > | | |
 > |---|---|
@@ -38,6 +38,8 @@ Las herramientas que analizan el SQL, como [squawk](https://squawkhq.com) o
 en una tabla con mucho uso. Se complementan bien con esta.
 
 ## Inicio rápido
+
+> La versión 0.1.0 aún no está disponible: lo que sigue funcionará cuando se publique.
 
 ```yaml
 # .github/workflows/migrations.yml
@@ -83,7 +85,9 @@ Después ejecuta otra vez las migraciones sin observar nada y comprueba que term
 
 ## Opciones
 
-En `.pgpreview.yml`, que se lee de la rama base para que una pull request no pueda relajarlo:
+En `.pgpreview.yml`, que se lee de la rama base para que una pull request no pueda relajarlo. La primera
+vez, cuando la rama base aún no tiene el fichero, se usa el de la pull request y el comentario lo dice; ese
+no puede activar `superuser` ni desactivar `isolated`.
 
 ```yaml
 image: postgres:16            # la versión que usas en producción; de la 15 a la 19
@@ -110,7 +114,7 @@ migración; el comentario siempre lo enseña:
 |---|---|---|
 | `image` | `postgres:18` | Cualquier imagen basada en la oficial, como `pgvector/pgvector:pg18` |
 | `migrations` | se busca | Carpetas, si hay varias |
-| `bootstrap` | | SQL que se ejecuta al principio como superusuario: extensiones, roles |
+| `bootstrap` | | SQL que se ejecuta al principio como superusuario: extensiones, roles. Los ficheros tienen que estar ya en la rama base |
 | `seed` | | SQL que se ejecuta después de las migraciones de la rama principal |
 | `roles`, `schemas`, `placeholders`, `history-table`, `out-of-order`, `mixed`, `placeholder-replacement` | como en Flyway | |
 | `rules` | ninguna | `delete`, `update`, `drop`, `list-loss`, `rewrite`, `block-reads` y `block-writes` admiten `true` o una lista de tablas. Además, `max-rows: 500` y `undo: true` |

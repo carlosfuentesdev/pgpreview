@@ -6,6 +6,7 @@ import dev.thenapply.pgpreview.PreviewReport.DiffKind;
 import dev.thenapply.pgpreview.PreviewReport.Failure;
 import dev.thenapply.pgpreview.PreviewReport.Origin;
 import dev.thenapply.pgpreview.PreviewReport.RowChange;
+import dev.thenapply.pgpreview.PreviewReport.RuleResult;
 import dev.thenapply.pgpreview.PreviewReport.SchemaChange;
 import dev.thenapply.pgpreview.PreviewReport.StatementInfo;
 import dev.thenapply.pgpreview.PreviewReport.Synthetic;
@@ -74,8 +75,11 @@ public final class Redaction {
     List<StatementInfo> statements = r.statements().stream()
         .map(x -> new StatementInfo(x.id(), x.migration(), x.line(), mask(x.sql()), x.kind(), x.locks(), x.rewrites(), x.scans(), x.inconclusive(), x.sampled())).toList();
     List<SchemaChange> schema = r.schema().stream().map(x -> new SchemaChange(x.action(), x.kind(), x.name(), mask(x.before()), mask(x.after()), x.values())).toList();
+    // The detail of the undo rule is a message of PostgreSQL; the others are counts and names.
+    List<RuleResult> rules = r.rules().stream().map(x -> new RuleResult(x.rule(), x.table(), x.migration(), x.line(),
+        x.rule().equals("undo") ? message(x.detail(), own) : mask(x.detail()), mask(x.reason()))).toList();
     return new PreviewReport(r.format(), true, r.environment(), failure(r.failure(), own), r.migrations(), statements, tables(r.tables()), schema,
-        r.sequences(), undo, s, r.check(), r.rules());
+        r.sequences(), undo, s, r.check(), rules);
   }
 
   private static Failure failure(Failure f, boolean own) {
