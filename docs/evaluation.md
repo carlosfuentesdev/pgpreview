@@ -38,7 +38,8 @@ Java and repeatable migrations are left out.
 - In 19 migrations the invented rows made the migration fail. In 11 of them, because it adds a
   mandatory column without a default to a table that could have rows. Real projects may have known
   that their table was empty.
-- Nine migrations write values that are different on every run, such as a random identifier.
+- Nine migrations write values that are different on every run, such as a random identifier. They do
+  not count as a difference between the two runs.
 - Each preview took 7.1 s in the median and 11.5 s in the 95th percentile, with three at a time and
   the second reader working on the same machine.
 

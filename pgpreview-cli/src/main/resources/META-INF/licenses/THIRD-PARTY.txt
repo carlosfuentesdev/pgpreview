@@ -1,0 +1,23 @@
+pgpreview is under the MIT license (pgpreview.txt). This program also contains these libraries,
+unchanged. Their exact versions are in the SBOM file of each release.
+
+Apache License 2.0 (Apache-2.0.txt; their notices are in META-INF/NOTICE)
+  Flyway (flyway-core, flyway-database-postgresql)
+  Jackson (jackson-annotations, jackson-core, jackson-databind)
+  docker-java (docker-java-api, docker-java-transport, docker-java-transport-zerodep)
+  Java Native Access (jna), also offered under LGPL 2.1 or later; here, under Apache 2.0
+  Apache Commons (commons-codec, commons-compress, commons-io, commons-lang3)
+  SnakeYAML Engine (snakeyaml-engine)
+  JetBrains annotations (annotations)
+
+MIT License
+  Testcontainers for Java (testcontainers.txt)
+  duct-tape (duct-tape.txt)
+  SLF4J (slf4j.txt)
+  Checker Framework qualifiers (checker-qual.txt)
+
+BSD 2-Clause License
+  PostgreSQL JDBC driver (postgresql.txt)
+
+Some of them carry other libraries inside. Their licenses are the remaining files with LICENSE in
+their name in META-INF.

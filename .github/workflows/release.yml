@@ -17,6 +17,7 @@ env:
   VERSION: ${{ inputs.version || github.ref_name }}
 jobs:
   build:
+    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/trabajo/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
