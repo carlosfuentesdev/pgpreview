@@ -140,6 +140,7 @@ public final class Main {
         .timeout(Duration.ofSeconds(c.seconds())).rules(c.rules());
     if (c.text("image", null) != null) b.image(c.text("image", null));
     if (c.text("history-table", null) != null) b.historyTable(c.text("history-table", null));
+    if (c.flag("placeholder-replacement") != null) b.placeholderReplacement(c.flag("placeholder-replacement"));
     if (c.flag("out-of-order") != null) b.outOfOrder(c.flag("out-of-order"));
     if (c.flag("mixed") != null) b.mixed(c.flag("mixed"));
     if (c.flag("superuser") != null) b.superuser(c.flag("superuser"));

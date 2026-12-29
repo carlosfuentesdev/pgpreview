@@ -37,7 +37,7 @@ public final class PgPreview {
   private PgPreview(Builder b) {
     this.rules = b.rules;
     this.settings = new Settings(b.image, List.copyOf(b.baseline), List.copyOf(b.candidate), b.version, List.copyOf(b.bootstrap), List.copyOf(b.seed), List.copyOf(b.roles),
-        Map.copyOf(b.placeholders), List.copyOf(b.schemas), b.historyTable, b.outOfOrder, b.mixed, b.superuser, b.isolation, b.synthetic, b.undo, b.timeout, b.maxRows,
+        Map.copyOf(b.placeholders), b.placeholderReplacement, List.copyOf(b.schemas), b.historyTable, b.outOfOrder, b.mixed, b.superuser, b.isolation, b.synthetic, b.undo, b.timeout, b.maxRows,
         b.classLoader, List.copyOf(b.javaPackages));
   }
 
@@ -68,6 +68,7 @@ public final class PgPreview {
     private final List<String> schemas = new ArrayList<>();
     private final List<String> javaPackages = new ArrayList<>();
     private String version;
+    private boolean placeholderReplacement = true;
     private String historyTable = "flyway_schema_history";
     private boolean outOfOrder;
     private boolean mixed;
@@ -132,6 +133,12 @@ public final class PgPreview {
 
     public Builder placeholder(String name, String value) {
       placeholders.put(name, value);
+      return this;
+    }
+
+    /** False when the scripts hold texts such as ${name} that are not placeholders. */
+    public Builder placeholderReplacement(boolean yes) {
+      placeholderReplacement = yes;
       return this;
     }
 

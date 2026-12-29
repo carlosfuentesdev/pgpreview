@@ -20,7 +20,7 @@ import org.snakeyaml.engine.v2.exceptions.YamlEngineException;
 /** The file .pgpreview.yml. An unknown or mistyped option is an error, never ignored. */
 final class Config {
   static final String FILE = ".pgpreview.yml";
-  private static final Set<String> OPTIONS = Set.of("image", "migrations", "seed", "bootstrap", "roles", "schemas", "placeholders", "history-table",
+  private static final Set<String> OPTIONS = Set.of("image", "migrations", "seed", "bootstrap", "roles", "schemas", "placeholders", "placeholder-replacement", "history-table",
       "out-of-order", "mixed", "superuser", "isolated", "synthetic", "undo", "timeout-seconds", "language", "show", "hide", "rules");
 
   private final Map<String, Object> values;

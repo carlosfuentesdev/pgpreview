@@ -27,6 +27,11 @@
     <module>pgpreview-cli</module>
   </modules>
 
+  <profiles>
+    <!-- Runs the tool on migrations of real projects. Not part of any release. -->
+    <profile><id>evaluation</id><modules><module>evaluation</module></modules></profile>
+  </profiles>
+
   <properties>
     <revision>0.1.0-SNAPSHOT</revision>
     <maven.compiler.release>21</maven.compiler.release>

@@ -34,6 +34,7 @@ final class Migrator {
         .dataSource(server.url(Servers.DATABASE), settings.superuser() ? Servers.WATCHER : Servers.OWNER, server.password())
         .locations(locations.toArray(String[]::new))
         .placeholders(settings.placeholders())
+        .placeholderReplacement(settings.placeholderReplacement())
         .table(settings.historyTable())
         .outOfOrder(settings.outOfOrder())
         .mixed(settings.mixed());

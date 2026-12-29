@@ -15,6 +15,7 @@ public record Settings(
     List<Path> seed,
     List<String> roles,
     Map<String, String> placeholders,
+    boolean placeholderReplacement,
     List<String> schemas,
     String historyTable,
     boolean outOfOrder,
