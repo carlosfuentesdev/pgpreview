@@ -102,7 +102,7 @@ final class Sql {
   }
 
   /** The table a data statement names first, or null. */
-  static String withoutValues(String sql) {
+  static String target(String sql) {
     Matcher m = Pattern.compile("(?is)^\\s*(?:update\\s+(?:only\\s+)?|delete\\s+from\\s+(?:only\\s+)?|insert\\s+into\\s+|merge\\s+into\\s+(?:only\\s+)?|truncate\\s+(?:table\\s+)?(?:only\\s+)?)((?:\"[^\"]+\"|[\\w$]+)(?:\\s*\\.\\s*(?:\"[^\"]+\"|[\\w$]+))?)")
         .matcher(withoutComments(sql));
     if (!m.find()) return null;

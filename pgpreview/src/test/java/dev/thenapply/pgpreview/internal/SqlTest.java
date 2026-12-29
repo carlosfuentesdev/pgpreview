@@ -22,9 +22,9 @@ class SqlTest {
     assertFalse(Sql.worksOnRows("select 1"));
     assertTrue(Sql.needsRows("alter table t alter column a type int using a::int"));
     assertFalse(Sql.needsRows("alter table t add column a int"));
-    assertEquals("Od d", Sql.withoutValues("UPDATE ONLY public.\"Od d\" SET a = 1"));
-    assertEquals("t", Sql.withoutValues("DELETE FROM app.T WHERE a = 1"));
-    assertNull(Sql.withoutValues("ALTER TABLE t ADD x int"));
+    assertEquals("Od d", Sql.target("UPDATE ONLY public.\"Od d\" SET a = 1"));
+    assertEquals("t", Sql.target("DELETE FROM app.T WHERE a = 1"));
+    assertNull(Sql.target("ALTER TABLE t ADD x int"));
     assertEquals("SELECT '-- no' , 1", Sql.brief("SELECT '-- no' /* yes */, 1;", 100));
   }
 
