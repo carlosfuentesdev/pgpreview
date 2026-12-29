@@ -211,7 +211,7 @@ class PreviewIT {
   @Test
   void theMigrationCannotLeaveTheContainer() {
     var r = Project.with("SELECT 1;").add("COPY (SELECT 1) TO PROGRAM 'id';").run();
-    assertTrue(r.failure().message().contains("permission denied"), r.failure()::toString);
+    assertTrue(r.failure().message().matches(".*(?:permission denied|must be superuser).*"), r.failure()::toString);
     if (System.getProperty("os.name").equals("Linux")) assertTrue(r.environment().isolated());
   }
 
