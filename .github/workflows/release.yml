@@ -1,0 +1,86 @@
+# By hand, it only builds and says the digest that goes in scripts/release.txt. With a tag vX.Y.Z it
+# checks that digest, leaves the release as a draft and uploads the libraries to Maven Central, where
+# they wait: nothing is public until somebody publishes both.
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: 'Version to build, such as 0.1.0', required: true}
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: {distribution: temurin, java-version: '21'}
+      - name: Build twice and compare
+        run: |
+          VERSION="${VERSION#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          jar="pgpreview-cli-$VERSION-all.jar"
+          mkdir -p dist
+          for i in 1 2; do
+            mvn -B -q -ntp -DskipTests -DskipITs "-Drevision=$VERSION" clean package
+            sha256sum "pgpreview-cli/target/$jar" | cut -d' ' -f1 | tee "digest$i"
+          done
+          cmp digest1 digest2
+          cp "pgpreview-cli/target/$jar" dist/
+          mvn -B -q -ntp "-Drevision=$VERSION" -DoutputFormat=json -DoutputName="pgpreview-cli-$VERSION-sbom" -DoutputDirectory="$PWD/dist" -pl pgpreview-cli -am package -DskipTests org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeBom
+          (cd dist && sha256sum ./*.jar ./*.json | tee SHA256SUMS)
+          echo "\`scripts/release.txt\`: \`$VERSION $(cat digest1)\`" >> "$GITHUB_STEP_SUMMARY"
+          java -jar "dist/$jar" --version | grep -Fx "$VERSION"
+      - if: github.event_name == 'push'
+        name: The action of this tag must point at this program
+        run: grep -Fx "${VERSION#v} $(cat digest1)" scripts/release.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: dist, path: dist, retention-days: 7}
+  tests:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: write
+  github:
+    if: github.event_name == 'push'
+    needs: [build, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: dist, path: dist}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with: {subject-path: 'dist/*.jar'}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
+  maven-central:
+    if: github.event_name == 'push'
+    needs: [build, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: maven-central
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: {distribution: temurin, java-version: '21', server-id: central, server-username: CENTRAL_USERNAME, server-password: CENTRAL_PASSWORD}
+      - env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: mvn -B -ntp -Prelease -DskipTests -DskipITs "-Drevision=${VERSION#v}" deploy

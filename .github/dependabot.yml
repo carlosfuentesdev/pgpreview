@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule: {interval: monthly}
+    groups:
+      maven: {patterns: ['*']}
+    ignore:
+      # The libraries compile against the oldest supported versions on purpose.
+      - {dependency-name: 'org.flywaydb:*'}
+      - {dependency-name: 'org.junit*:*'}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: monthly}
+    groups:
+      actions: {patterns: ['*']}

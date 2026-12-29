@@ -27,7 +27,7 @@ if [ "$CONFIG" != .pgpreview.yml ]; then args+=(--config "$CONFIG"); fi
 if [ -n "$INPUT_LANGUAGE" ]; then args+=(--language "$INPUT_LANGUAGE"); fi
 if [ "$UNDO" = true ]; then args+=(--undo "$work/undo.sql"); fi
 code=0
-env -u TOKEN "$java" -jar "$work/pgpreview.jar" "${args[@]}" || code=$?
+env -u TOKEN "$java" --enable-native-access=ALL-UNNAMED -jar "$work/pgpreview.jar" "${args[@]}" || code=$?
 git worktree remove --force "$work/base"
 if [ -f "$work/summary.md" ]; then cat "$work/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
 # 1 means that the migration has a problem: the comment goes first and the job fails later.

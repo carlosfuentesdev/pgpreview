@@ -3,6 +3,7 @@ on:
   push:
     branches: [main, 'trabajo/**']
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -13,7 +14,7 @@ jobs:
   # One line per combination that is declared as supported, without crossing them all.
   test:
     # Work branches only take notes; pull requests and main are strict.
-    continue-on-error: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/trabajo/') }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,14 +37,16 @@ jobs:
       - if: matrix.jar
         run: |
           java -jar pgpreview-cli/target/pgpreview-cli-*-all.jar --version
-          shellcheck scripts/*.sh
+          shellcheck scripts/*.sh evaluation/*.sh
+          # What Maven Central will ask for, without signing or sending anything.
+          mvn -B -q -ntp -Prelease -Dgpg.skip -DskipTests -DskipITs package
       - if: matrix.jar
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: cli, path: pgpreview-cli/target/pgpreview-cli-*-all.jar, retention-days: 3}
 
   # The action on a real pull request: this one. On a work branch, on the merge that would be tested.
   action:
-    if: github.ref != 'refs/heads/main'
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/trabajo/')
     continue-on-error: ${{ github.event_name == 'push' }}
     needs: test
     runs-on: ubuntu-24.04

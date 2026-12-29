@@ -30,6 +30,31 @@
   <profiles>
     <!-- Runs the tool on migrations of real projects. Not part of any release. -->
     <profile><id>evaluation</id><modules><module>evaluation</module></modules></profile>
+    <!-- What Maven Central asks for: sources, javadoc and signatures. The signature key comes from the environment. -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-source-plugin</artifactId><version>3.4.0</version>
+            <executions><execution><id>sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions></plugin>
+          <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-javadoc-plugin</artifactId><version>3.12.0</version>
+            <configuration><doclint>all,-missing</doclint><failOnWarnings>true</failOnWarnings><excludePackageNames>dev.thenapply.pgpreview.internal</excludePackageNames></configuration>
+            <executions><execution><id>javadoc</id><goals><goal>jar</goal></goals></execution></executions></plugin>
+          <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-gpg-plugin</artifactId><version>3.2.8</version>
+            <configuration><signer>bc</signer></configuration>
+            <executions><execution><id>sign</id><phase>verify</phase><goals><goal>sign</goal></goals></execution></executions></plugin>
+          <plugin><groupId>org.sonatype.central</groupId><artifactId>central-publishing-maven-plugin</artifactId><version>0.12.0</version><extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <!-- It waits there, checked but not public, until somebody presses Publish. -->
+              <autoPublish>false</autoPublish>
+              <waitUntil>validated</waitUntil>
+              <deploymentName>pgpreview ${revision}</deploymentName>
+              <excludeArtifacts><excludeArtifact>pgpreview-parent</excludeArtifact><excludeArtifact>pgpreview-cli</excludeArtifact></excludeArtifacts>
+            </configuration></plugin>
+        </plugins>
+      </build>
+    </profile>
   </profiles>
 
   <properties>
