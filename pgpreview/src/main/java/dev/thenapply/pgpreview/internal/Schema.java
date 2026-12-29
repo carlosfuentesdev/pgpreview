@@ -99,7 +99,7 @@ final class Schema {
     add(out, c, Kind.VIEW, viewSql("v"));
     add(out, c, Kind.MATERIALIZED_VIEW, viewSql("m"));
     add(out, c, Kind.FUNCTION, "SELECT f.oid, 0 s, '' p, f.oid::regprocedure::text n, CASE WHEN f.prokind IN ('f', 'p', 'w') THEN pg_get_functiondef(f.oid) ELSE 'aggregate' END d FROM pg_proc f JOIN pg_namespace n ON n.oid = f.pronamespace WHERE " + USER_SCHEMA + notFromExtension("pg_proc", "f.oid"));
-    add(out, c, Kind.TRIGGER, "SELECT g.oid, 0 s, g.tgrelid::regclass::text p, quote_ident(g.tgname) n, replace(pg_get_triggerdef(g.oid), ' ON ' || g.tgrelid::regclass || ' ', ' ON ~ ') || CASE g.tgenabled WHEN 'O' THEN '' ELSE ' [' || g.tgenabled || ']' END d"
+    add(out, c, Kind.TRIGGER, "SELECT g.oid, 0 s, g.tgrelid::regclass::text p, quote_ident(g.tgname) n, replace(pg_get_triggerdef(g.oid), ' ON ' || g.tgrelid::regclass || ' ', ' ON ~ ') || CASE g.tgenabled WHEN 'O' THEN '' ELSE ' [' || g.tgenabled::text || ']' END d"
         + " FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT g.tgisinternal AND g.tgparentid = 0 AND " + USER_SCHEMA + skip);
     add(out, c, Kind.POLICY, "SELECT o.oid, 0 s, o.polrelid::regclass::text p, quote_ident(o.polname) n, CASE WHEN o.polpermissive THEN 'AS PERMISSIVE' ELSE 'AS RESTRICTIVE' END || ' FOR ' || CASE o.polcmd WHEN 'r' THEN 'SELECT' WHEN 'a' THEN 'INSERT' WHEN 'w' THEN 'UPDATE' WHEN 'd' THEN 'DELETE' ELSE 'ALL' END"
         + " || ' TO ' || COALESCE((SELECT string_agg(quote_ident(rolname), ', ' ORDER BY rolname) FROM pg_roles WHERE oid = ANY (o.polroles)), 'PUBLIC') || COALESCE(' USING (' || pg_get_expr(o.polqual, o.polrelid) || ')', '') || COALESCE(' WITH CHECK (' || pg_get_expr(o.polwithcheck, o.polrelid) || ')', '') d"
