@@ -70,3 +70,4 @@ jobs:
         with:
           jar: ${{ steps.jar.outputs.path }}
           comment: ${{ github.event_name == 'pull_request' }}
+          upload: ${{ github.event_name == 'pull_request' }}
