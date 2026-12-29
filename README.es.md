@@ -57,7 +57,8 @@ jobs:
 
 Necesita una máquina Linux con Docker y Java 21 o posterior; las de GitHub tienen los dos. Si hay una
 sola carpeta `src/main/resources/db/migration`, no hace falta configurar nada más. También puede ser
-un paso más de un job que ya tengas.
+un paso más de un job que ya tengas. En este repositorio, con dos migraciones nuevas, tardó entre 12
+y 23 segundos, con la descarga de la imagen de PostgreSQL incluida.
 
 **Pull requests desde forks.** Este modo no las comenta, porque GitHub les da un token de solo
 lectura; el resultado queda en el resumen del job. Si las recibes, usa
@@ -150,7 +151,25 @@ Usa el Flyway de tu proyecto, 12 o 13. Sin JUnit, `dev.thenapply:pgpreview` ofre
 
 ## Probado con proyectos reales
 
-Resultados con ocho proyectos de código abierto: en preparación.
+El 29 de diciembre de 2026 se pasaron todas las migraciones de ocho proyectos de código abierto,
+cada una como si fuera una pull request sobre las anteriores: **614 migraciones y 2.364 sentencias**.
+
+| | |
+|---|---:|
+| Vistas previas que terminaron | 614 de 614 |
+| Tablas con filas cambiadas que coinciden con un lector independiente | 146 de 146 |
+| Filas cambiadas atribuidas a su sentencia | 2.073 de 2.073 |
+| Ejecuciones que acabaron igual sin observar | 614 de 614 |
+| Vueltas atrás comprobadas en una copia | 613 de 614 |
+| Migraciones que cambian filas, solo con los datos que traen los proyectos | 95 |
+| Las mismas, sumando las filas inventadas | 140 |
+| Migraciones en las que alguna sentencia no encontró filas, y el informe lo dice | 224 |
+
+Dos matices. Las 95 migraciones que cambian filas son de un solo proyecto, porque los demás no
+llevan datos en sus migraciones. Y estos proyectos sirvieron para encontrar y corregir fallos de
+pgpreview: en la primera pasada la vuelta atrás funcionó en 570 de 606. El método, los proyectos y lo que
+dicen squawk y eugene de los mismos ficheros están en [docs/evaluation.md](docs/evaluation.md) (en
+inglés).
 
 ## Datos personales
 
@@ -167,7 +186,8 @@ una garantía.
 - Con tablas vacías no puede probar nada. Las filas inventadas solo enseñan qué tipo de efecto cabe
   esperar.
 - La vuelta atrás se comprueba con los datos de la vista previa. Con otras filas podría no servir.
-- PostgreSQL 15 a 19 y migraciones SQL o Java de Flyway de código abierto. Ni Liquibase ni MySQL.
+- PostgreSQL 15 a 19 y migraciones SQL o Java de Flyway de código abierto. Ni Liquibase ni MySQL. La
+  acción lleva su propio Flyway, el 12.11.0; la librería usa el tuyo.
 - No sigue objetos grandes, tablas foráneas ni nada que esté fuera de la base de datos.
 - Las migraciones que necesitan un superusuario fallan, salvo que lo permitas.
 - En Docker Desktop (Windows y macOS) no se puede aislar el contenedor de internet.
