@@ -37,6 +37,7 @@ jobs:
       - if: matrix.jar
         run: |
           java -jar pgpreview-cli/target/pgpreview-cli-*-all.jar --version
+          unzip -Z1 pgpreview-cli/target/pgpreview-cli-*-all.jar | grep -c '^META-INF/licenses/[^/]*\.txt$' | grep -Fx 8
           shellcheck scripts/*.sh evaluation/*.sh
           # What Maven Central will ask for, without signing or sending anything.
           mvn -B -q -ntp -Prelease -Dgpg.skip -DskipTests -DskipITs package
