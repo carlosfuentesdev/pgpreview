@@ -162,7 +162,7 @@ cada una como si fuera una pull request sobre las anteriores: **614 migraciones 
 | Tablas con filas cambiadas que coinciden con un lector independiente | 146 de 146 |
 | Filas cambiadas atribuidas a su sentencia | 2.073 de 2.073 |
 | Ejecuciones que acabaron igual sin observar | 614 de 614 |
-| Vueltas atrás comprobadas en una copia | 613 de 614 |
+| Vueltas atrás comprobadas en una copia | 614 de 614 |
 | Migraciones que cambian filas, solo con los datos que traen los proyectos | 95 |
 | Las mismas, sumando las filas inventadas | 140 |
 | Migraciones en las que alguna sentencia no encontró filas, y el informe lo dice | 224 |

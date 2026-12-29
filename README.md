@@ -161,7 +161,7 @@ one as if it were a pull request on top of the earlier ones: **614 migrations an
 | Tables with changed rows that agree with an independent reader | 146 of 146 |
 | Changed rows attributed to their statement | 2,073 of 2,073 |
 | Runs that ended the same without watching | 614 of 614 |
-| Undo scripts verified on a copy | 613 of 614 |
+| Undo scripts verified on a copy | 614 of 614 |
 | Migrations that change rows, counting only the data the projects bring | 95 |
 | The same, adding the invented rows | 140 |
 | Migrations where some statement found no rows, and the report says so | 224 |

@@ -27,8 +27,8 @@ Java and repeatable migrations are left out.
 | [DependencyTrack/dependency-track](https://github.com/DependencyTrack/dependency-track/tree/f1f870cf74) | 45 | 0 | – | 45 | 19 |
 | [corona-warn-app/cwa-server](https://github.com/corona-warn-app/cwa-server/tree/c61d55f6f8) | 26 | 0 | – | 26 | 3 |
 | [conductor-oss/conductor](https://github.com/conductor-oss/conductor/tree/86ffb37d05) | 24 | 0 | – | 24 | 7 |
-| [eclipse-hawkbit/hawkbit](https://github.com/eclipse-hawkbit/hawkbit/tree/a9100fc922) | 8 | 0 | – | 7 | 2 |
-| **Total** | **614** | **95** | **146 of 146** | **613** | **224** |
+| [eclipse-hawkbit/hawkbit](https://github.com/eclipse-hawkbit/hawkbit/tree/a9100fc922) | 8 | 0 | – | 8 | 2 |
+| **Total** | **614** | **95** | **146 of 146** | **614** | **224** |
 
 - All the previews finished, and every run ended the same with and without watching.
 - In the 95 migrations that change rows there were 1,523 rows added, 308 changed and 242 deleted.
@@ -40,7 +40,8 @@ Java and repeatable migrations are left out.
   that their table was empty.
 - Nine migrations write values that are different on every run, such as a random identifier. They do
   not count as a difference between the two runs.
-- Each preview took 7.1 s in the median and 11.5 s in the 95th percentile, with three at a time and
+- The time depends on the machine that GitHub gives. In three complete runs, a preview took between 7.1
+  and 8.0 s in the median and between 11.5 and 24.0 s in the 95th percentile, with three at a time and
   the second reader working on the same machine.
 
 ## What this does not prove
@@ -48,7 +49,8 @@ Java and repeatable migrations are left out.
 These projects were used to find faults and fix them, so the results are not those of an unseen
 sample. In the first run the undo worked in 570 of 606 migrations, one project could not be read
 because it starts from a baseline file, and two migrations stopped at a materialized view without
-data. The databases are also small: only what the migrations themselves insert.
+data. Random migrations found two more faults after that, in cases that no project had. The
+databases are also small: only what the migrations themselves insert.
 
 ## Next to static linters
 

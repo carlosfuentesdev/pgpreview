@@ -146,15 +146,18 @@ Por eso hay dos lecturas. La comparación de estados dice qué cambió. El regis
 no cuadran en una tabla, el informe da el cambio y dice que no sabe explicarlo. Y todo se ejecuta otra vez en una copia que
 nadie observa: si termina distinta, también se dice.
 
-## Dos correcciones que salieron de proyectos reales
+## Fallos que no encontraron mis pruebas
 
-La primera evaluación encontró casos que las pruebas propias no tenían:
+La evaluación con proyectos reales y las migraciones al azar dieron con casos que las pruebas propias no tenían:
 
 - **Vuelta atrás.** En la primera pasada solo se pudo deshacer en 570 de 606 migraciones. PostgreSQL no permite quitar un valor de un tipo
   enumerado, las vistas dependen unas de otras y una restricción no siempre se lee igual que se escribió. Tras
-  resolverlo se deshacen 613 de 614.
+  resolverlo se deshacen las 614.
 - **Filas inventadas.** Una columna de texto que en realidad guarda un identificador UUID hacía fallar la prueba. Ahora
   la herramienta aprende del error qué formato se esperaba y lo intenta de nuevo.
+- **Una tabla vaciada en silencio.** Si `TRUNCATE` actúa sobre una tabla que la misma transacción ya ha reescrito, PostgreSQL
+  la vacía sin cambiar de fichero ni mover los contadores. Si además es `UNLOGGED`, tampoco queda en el registro. Apareció en
+  una de las 300 semillas de una tanda al azar, y ahora se detecta por el tamaño de la tabla.
 
 # Resultados
 
@@ -172,7 +175,7 @@ Justicia británico.
 | Tablas con filas cambiadas que coinciden con el lector independiente | 146 de 146 |
 | Filas cambiadas atribuidas a su sentencia | 2.073 de 2.073 |
 | Ejecuciones que acabaron igual sin observar | 614 de 614 |
-| Vueltas atrás comprobadas | 613 de 614 |
+| Vueltas atrás comprobadas | 614 de 614 |
 | Migraciones que cambian filas, solo con los datos de los proyectos | 95 |
 | Las mismas, sumando las filas inventadas | 140 |
 | Migraciones con alguna sentencia que no encontró filas | 224 |
@@ -191,14 +194,16 @@ En el repositorio del proyecto, con dos migraciones nuevas, el paso completo tar
 ejecuciones. Con una sola, la del ejemplo, tardó 19, y el trabajo entero, 27. Incluye la descarga de la imagen de
 PostgreSQL. El objetivo era quedar por debajo de un minuto.
 
-En la evaluación, cada vista previa tardó 7,1 segundos de mediana y 11,5 en el percentil 95, con tres a la vez y el lector
-independiente trabajando en la misma máquina. Lo que más pesa no es comparar filas, sino arrancar los servidores.
+En la evaluación depende de la máquina que asigne GitHub. En tres pasadas completas, cada vista previa tardó entre 7,1 y 8,0
+segundos de mediana, y entre 11,5 y 24,0 en el percentil 95, con tres a la vez y el lector independiente trabajando en la
+misma máquina. Lo que más pesa no es comparar filas, sino arrancar los servidores.
 
 # Calidad y seguridad
 
-- **94 pruebas automáticas** en PostgreSQL 15, 16, 17, 18 y 19, con Flyway 12 y 13, JUnit 5 y 6, y Java 21 y 25.
+- **101 pruebas automáticas** en PostgreSQL 15, 16, 17, 18 y 19, con Flyway 12 y 13, JUnit 5 y 6, y Java 21 y 25.
 - **Migraciones al azar.** Cada cambio genera otras nuevas y compara el resultado con un lector que no comparte código. Una
-  vez por semana se repite con más.
+  vez por semana se repite con más. Con el código definitivo coincidieron las 300 de la última
+  tanda, en PostgreSQL 15 y en 18.
 - **Todo lo que escribe el autor se trata como hostil.** Las migraciones corren sin superusuario, en un contenedor sin
   salida a internet y con límites de memoria y procesos. El texto que llega al comentario se escapa.
 - **Los forks no reciben permisos.** Un flujo ejecuta sin ellos y otro, que no ejecuta nada de la pull request, comenta.
