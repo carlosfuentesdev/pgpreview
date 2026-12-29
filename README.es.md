@@ -31,6 +31,8 @@ filas y lo dice:
 > | Añadido | `Containers` |
 > | Sin cambios | 6 elementos |
 
+El ejemplo, con el comentario completo, está en [una pull request de este repositorio](https://github.com/carlosfuentesdev/pgpreview/pull/4).
+
 Las herramientas que analizan el SQL, como [squawk](https://squawkhq.com) o
 [eugene](https://github.com/kaaveland/eugene), responden a otra pregunta: si la sentencia es segura
 en una tabla con mucho uso. Se complementan bien con esta.
@@ -57,8 +59,8 @@ jobs:
 
 Necesita una máquina Linux con Docker y Java 21 o posterior; las de GitHub tienen los dos. Si hay una
 sola carpeta `src/main/resources/db/migration`, no hace falta configurar nada más. También puede ser
-un paso más de un job que ya tengas. En este repositorio, con dos migraciones nuevas, tardó entre 12
-y 23 segundos, con la descarga de la imagen de PostgreSQL incluida.
+un paso más de un job que ya tengas. En este repositorio, con una o dos migraciones nuevas,
+tardó entre 12 y 23 segundos, con la descarga de la imagen de PostgreSQL incluida.
 
 **Pull requests desde forks.** Este modo no las comenta, porque GitHub les da un token de solo
 lectura; el resultado queda en el resumen del job. Si las recibes, usa
@@ -151,7 +153,7 @@ Usa el Flyway de tu proyecto, 12 o 13. Sin JUnit, `dev.thenapply:pgpreview` ofre
 
 ## Probado con proyectos reales
 
-El 29 de diciembre de 2026 se pasaron todas las migraciones de ocho proyectos de código abierto,
+El 29 de diciembre de 2026 se pasaron las migraciones SQL versionadas de ocho proyectos de código abierto,
 cada una como si fuera una pull request sobre las anteriores: **614 migraciones y 2.364 sentencias**.
 
 | | |
@@ -167,7 +169,8 @@ cada una como si fuera una pull request sobre las anteriores: **614 migraciones 
 
 Dos matices. Las 95 migraciones que cambian filas son de un solo proyecto, porque los demás no
 llevan datos en sus migraciones. Y estos proyectos sirvieron para encontrar y corregir fallos de
-pgpreview: en la primera pasada la vuelta atrás funcionó en 570 de 606. El método, los proyectos y lo que
+pgpreview: en la primera pasada la vuelta atrás funcionó en 570 de 606. Nueve migraciones escriben valores que cambian en cada
+ejecución, como un identificador al azar; no cuentan como diferencia. El método, los proyectos y lo que
 dicen squawk y eugene de los mismos ficheros están en [docs/evaluation.md](docs/evaluation.md) (en
 inglés).
 

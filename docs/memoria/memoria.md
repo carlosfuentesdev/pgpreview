@@ -24,6 +24,7 @@ pequeña añadió entre 12 y 23 segundos.
 Es un proyecto propio. No es el encargo de un cliente ni consta que lo use una empresa.
 
 - Código y acción: <https://github.com/carlosfuentesdev/pgpreview>
+- Ejemplo del comentario: <https://github.com/carlosfuentesdev/pgpreview/pull/4>
 - Librería: <https://central.sonatype.com/artifact/dev.thenapply/pgpreview>
 
 # El caso
@@ -178,7 +179,8 @@ Justicia británico.
 
 Hay que leerlo con cuidado por dos motivos. Las 95 migraciones que cambian filas son de un solo proyecto, el del ministerio:
 los demás no llevan datos en sus migraciones. Y estos proyectos sirvieron para encontrar y corregir fallos, así que no son
-una muestra que la herramienta no hubiera visto.
+una muestra que la herramienta no hubiera visto. Además, nueve migraciones escriben valores que cambian en cada ejecución,
+como un identificador al azar, y no cuentan como diferencia.
 
 Sobre los mismos ficheros, squawk avisa en 500 migraciones y eugene en 316. En 45 de las 95 que cambian filas no avisa
 ninguna de las dos, y es lo normal: miran si la sentencia es peligrosa, no qué datos toca.
@@ -186,7 +188,8 @@ ninguna de las dos, y es lo normal: miran si la sentencia es peligrosa, no qué 
 ## Cuánto tarda
 
 En el repositorio del proyecto, con dos migraciones nuevas, el paso completo tardó 12, 19 y 23 segundos en tres
-ejecuciones, con la descarga de la imagen de PostgreSQL incluida. El objetivo era quedar por debajo de un minuto.
+ejecuciones. Con una sola, la del ejemplo, tardó 19, y el trabajo entero, 27. Incluye la descarga de la imagen de
+PostgreSQL. El objetivo era quedar por debajo de un minuto.
 
 En la evaluación, cada vista previa tardó 7,1 segundos de mediana y 11,5 en el percentil 95, con tres a la vez y el lector
 independiente trabajando en la misma máquina. Lo que más pesa no es comparar filas, sino arrancar los servidores.
