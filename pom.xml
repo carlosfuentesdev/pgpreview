@@ -23,6 +23,8 @@
 
   <modules>
     <module>pgpreview</module>
+    <module>pgpreview-junit</module>
+    <module>pgpreview-cli</module>
   </modules>
 
   <properties>

@@ -141,7 +141,7 @@ final class Undoing {
           if (c.after().definition().contains(" DEFAULT ")) step("ALTER TABLE " + b.parent() + " ALTER COLUMN " + b.name() + " DROP DEFAULT");
           step("ALTER TABLE " + b.parent() + " ALTER COLUMN " + b.name() + " TYPE " + was + " USING " + b.name() + "::text::" + bare(was));
         }
-        if (c.after().definition().endsWith(" NOT NULL")) step("ALTER TABLE " + b.parent() + " ALTER COLUMN " + b.name() + " DROP NOT NULL");
+        if (c.after().definition().endsWith(" NOT NULL") && !b.definition().endsWith(" NOT NULL")) step("ALTER TABLE " + b.parent() + " ALTER COLUMN " + b.name() + " DROP NOT NULL");
         tighten.add(b);
       }
     }

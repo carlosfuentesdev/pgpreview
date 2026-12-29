@@ -110,7 +110,7 @@ class PreviewIT {
         c("objects", t, "CREATE VIEW w AS SELECT v FROM t; CREATE INDEX i ON t (v); CREATE TABLE n (id bigserial PRIMARY KEY, t int REFERENCES t); INSERT INTO n (t) VALUES (1); CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1'; ALTER TABLE t ADD CONSTRAINT short CHECK (length(v) < 9);"),
         c("changed objects", t + "CREATE VIEW w AS SELECT v FROM t; CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE INDEX i ON t (v);", "CREATE OR REPLACE VIEW w AS SELECT v, id FROM t; CREATE OR REPLACE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 2'; DROP INDEX i; ALTER TABLE t ALTER v SET DEFAULT 'q'; ALTER TABLE t ALTER v SET NOT NULL;"),
         c("commits by itself", t, "CREATE INDEX CONCURRENTLY i ON t (v);"),
-        c("isolation level first", t, "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE; UPDATE t SET v = 'x';"),
+        c("own settings", t, "SET LOCAL lock_timeout = '2s'; SET ROLE NONE; UPDATE t SET v = 'x';"),
         c("other output settings", "CREATE TABLE t (id int PRIMARY KEY, d date, z timestamptz, i interval, b bytea); INSERT INTO t VALUES (1, '2026-02-01', '2026-02-01 10:00+00', '1 day', '\\x01');", "SET timezone = 'America/Lima'; SET bytea_output = 'escape'; ALTER TABLE t ADD n int DEFAULT 1; UPDATE t SET d = '2026-04-03', b = '\\x02';"),
         c("copies rows", "CREATE TABLE t (id int PRIMARY KEY, v text); INSERT INTO t SELECT g, 'v' || g FROM generate_series(1, 500) g;", "CREATE TABLE u AS SELECT * FROM t WHERE id % 2 = 0; DELETE FROM t WHERE id % 2 = 0; ALTER TABLE u ADD PRIMARY KEY (id); UPDATE u SET v = upper(v) WHERE id < 100;"));
   }
@@ -158,6 +158,14 @@ class PreviewIT {
     assertEquals(3, r.failure().line());
     assertTrue(r.failure().message().contains("duplicate key"), r.failure()::toString);
     assertTrue(Markdown.render(Redaction.standard().apply(r), "en", 60_000).contains("fails"));
+  }
+
+  /** Flyway already runs something before the script, so this fails with or without pgpreview. */
+  @Test
+  void watchingIsNotWhatMakesItFail() {
+    var r = Project.with("CREATE TABLE t (id int PRIMARY KEY);").add("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE; INSERT INTO t VALUES (1);").run();
+    assertNotNull(r.failure());
+    assertTrue(r.check().observed(), "it works when nobody watches");
   }
 
   @Test

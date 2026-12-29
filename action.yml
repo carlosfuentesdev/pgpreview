@@ -1,0 +1,94 @@
+name: pgpreview
+author: Carlos Fuentes
+description: Runs the new Flyway migrations of a pull request on a throwaway PostgreSQL and comments which rows they change.
+branding: {icon: database, color: blue}
+
+inputs:
+  config:
+    description: Options file, read from the base branch.
+    default: .pgpreview.yml
+  comment:
+    description: Whether to write the result in the pull request. It needs "pull-requests: write".
+    default: 'true'
+  language:
+    description: Language of the comment, en or es. By default, the one in the options file.
+    default: ''
+  upload:
+    description: Whether to keep the result as an artifact, for the workflow that comments on pull requests from forks.
+    default: 'false'
+  undo-script:
+    description: Whether to keep the undo script as an artifact. It holds the real values of the rows.
+    default: 'false'
+  token:
+    description: Token to read the base branch and to comment.
+    default: ${{ github.token }}
+  jar:
+    description: Program to use instead of the released one, for testing pgpreview itself.
+    default: ''
+
+outputs:
+  changed:
+    description: false when the pull request has no new migrations.
+    value: ${{ steps.preview.outputs.changed }}
+  passed:
+    description: false when a migration fails or breaks a rule.
+    value: ${{ steps.preview.outputs.passed }}
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      shell: bash
+      env:
+        JAR: ${{ inputs.jar }}
+        ACTION: ${{ github.action_path }}
+      run: bash "$ACTION/scripts/setup.sh"
+
+    - id: preview
+      if: github.event_name != 'workflow_run'
+      shell: bash
+      env:
+        ACTION: ${{ github.action_path }}
+        CONFIG: ${{ inputs.config }}
+        INPUT_LANGUAGE: ${{ inputs.language }}
+        TOKEN: ${{ inputs.token }}
+        UNDO: ${{ inputs.undo-script }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: bash "$ACTION/scripts/preview.sh"
+
+    - if: github.event_name != 'workflow_run' && inputs.upload == 'true' && !cancelled()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: pgpreview
+        path: ${{ runner.temp }}/pgpreview/report
+        retention-days: 7
+
+    - if: github.event_name != 'workflow_run' && inputs.undo-script == 'true' && !cancelled()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: pgpreview-undo
+        path: ${{ runner.temp }}/pgpreview/undo.sql
+        if-no-files-found: ignore
+        retention-days: 7
+
+    - if: github.event_name == 'workflow_run'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: pgpreview
+        path: ${{ runner.temp }}/pgpreview/report
+        run-id: ${{ github.event.workflow_run.id }}
+        github-token: ${{ inputs.token }}
+
+    - if: inputs.comment == 'true' && !cancelled() && steps.setup.outcome == 'success' && steps.preview.outcome != 'failure'
+      shell: bash
+      env:
+        ACTION: ${{ github.action_path }}
+        INPUT_LANGUAGE: ${{ inputs.language }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: bash "$ACTION/scripts/comment.sh"
+
+    - if: steps.preview.outputs.passed == 'false'
+      shell: bash
+      run: |
+        echo "::error title=pgpreview::The migration fails or breaks a rule. The job summary has the details."
+        exit 1
