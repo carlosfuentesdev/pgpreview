@@ -446,8 +446,9 @@ final class Undoing {
   private void restoreValues(TableRows d) {
     if (d.after() == null) return;
     var columns = common(d);
+    Set<Lineage.Row> done = restoreAlike(d, columns);
     for (var r : d.rows()) {
-      if (r.original == null || r.now == null) continue;
+      if (r.original == null || r.now == null || done.contains(r)) continue;
       StringJoiner set = new StringJoiner(", ");
       for (var c : writable(d.before())) {
         String was = r.original.get(c.num());
@@ -457,6 +458,41 @@ final class Undoing {
       if (set.length() == 0) continue;
       steps.add(new Step("UPDATE " + d.before().sql() + " SET " + set + " WHERE " + one(d.before(), columns, r.now), 1));
     }
+  }
+
+  /**
+   * Rows that nothing tells apart, because the column that did has another type or is gone, go back
+   * in a single statement: one by one, the same row could be picked twice.
+   */
+  private Set<Lineage.Row> restoreAlike(TableRows d, List<Tables.Column> columns) {
+    Set<Lineage.Row> done = new HashSet<>();
+    var table = d.before();
+    if (columns.isEmpty() || columns.size() == table.columns().size() || keyed(table, columns)) return done;
+    Map<String, List<Lineage.Row>> alike = new LinkedHashMap<>();
+    for (var r : d.rows()) if (r.now != null) alike.computeIfAbsent(where(columns, r.now), k -> new ArrayList<>()).add(r);
+    alike.forEach((where, all) -> {
+      var rows = all.stream().filter(r -> r.original != null).toList();
+      if (all.size() < 2 || rows.isEmpty()) return;
+      done.addAll(rows);
+      var needed = writable(table).stream()
+          .filter(c -> !columns.contains(c) || rows.stream().anyMatch(r -> !java.util.Objects.equals(r.original.get(c.num()), r.now.get(c.num())))).toList();
+      if (needed.isEmpty()) return;
+      StringJoiner set = new StringJoiner(", ");
+      StringJoiner names = new StringJoiner(", ", "(n, ", ")");
+      for (var c : needed) {
+        set.add(Db.id(c.name()) + " = was.c" + c.num());
+        names.add("c" + c.num());
+      }
+      StringJoiner values = new StringJoiner(",\n  ");
+      for (int i = 0; i < rows.size(); i++) {
+        StringJoiner v = new StringJoiner(", ", "(" + (i + 1) + ", ", ")");
+        for (var c : needed) v.add(Db.literal(rows.get(i).original.get(c.num())) + "::" + c.type());
+        values.add(v.toString());
+      }
+      steps.add(new Step("UPDATE ONLY " + table.sql() + " AS t SET " + set + " FROM (SELECT ctid AS place, row_number() OVER () AS n FROM ONLY " + table.sql()
+          + " WHERE " + where + ") AS here JOIN (VALUES\n  " + values + ") AS was " + names + " ON was.n = here.n WHERE t.ctid = here.place", rows.size()));
+    });
+    return done;
   }
 
   private void insertGone(TableRows d) {
@@ -476,21 +512,39 @@ final class Undoing {
     }
   }
 
-  /** Columns present on both sides with the same type: the ones that can prove a row is still as left. */
+  /** Columns present on both sides that read the same once their type is back: they prove that a row is still as left. */
   private static List<Tables.Column> common(TableRows d) {
     var now = d.after().byNumber();
     return d.before().columns().stream()
-        .filter(c -> now.containsKey(c.num()) && now.get(c.num()).type().equals(c.type())).toList();
+        .filter(c -> now.containsKey(c.num()) && readsTheSame(now.get(c.num()).type(), c.type())).toList();
+  }
+
+  private static boolean readsTheSame(String a, String b) {
+    Set<String> whole = Set.of("smallint", "integer", "bigint");
+    return a.equals(b) || (whole.contains(a) && whole.contains(b)) || (isText(a) && isText(b));
+  }
+
+  private static boolean isText(String type) {
+    return type.equals("text") || type.startsWith("character varying");
+  }
+
+  private static boolean keyed(Tables.Table t, List<Tables.Column> columns) {
+    return !t.key().isEmpty() && columns.stream().map(Tables.Column::num).toList().containsAll(t.key());
   }
 
   /** Exactly one row, and only if it still holds what the migration left. */
   private static String one(Tables.Table t, List<Tables.Column> columns, Map<Integer, String> row) {
+    if (columns.isEmpty()) return "false";
+    String w = where(columns, row);
+    return keyed(t, columns) ? w : "ctid = (SELECT ctid FROM " + t.sql() + " WHERE " + w + " LIMIT 1)";
+  }
+
+  private static String where(List<Tables.Column> columns, Map<Integer, String> row) {
     StringJoiner w = new StringJoiner(" AND ");
     for (var c : columns) {
       String v = row.get(c.num());
       w.add(Db.id(c.name()) + (v == null ? " IS NULL" : "::text = " + Db.literal(v)));
     }
-    if (w.length() == 0) return "false";
-    return t.key().isEmpty() ? "ctid = (SELECT ctid FROM " + t.sql() + " WHERE " + w + " LIMIT 1)" : w.toString();
+    return w.toString();
   }
 }
