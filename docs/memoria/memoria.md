@@ -37,7 +37,9 @@ ejemplo inventado sigue el mismo patrón:
 ```sql
 -- V2, ya fusionada: añade "Continuous integration" al curso 12
 -- V3, en revisión: añade "Containers", pero parte de la lista antigua
-UPDATE course SET topics = 'Git, Docker, Testing, Java, SQL, Linux, Containers' WHERE id = 12;
+UPDATE course
+SET topics = 'Git, Docker, Testing, Java, SQL, Linux, Containers'
+WHERE id = 12;
 ```
 
 Quien revisa la segunda ve que añade «Containers». Para darse cuenta de lo que falta tendría que recordar cómo quedó la
@@ -68,7 +70,7 @@ Son herramientas complementarias: aquellas responden a si la sentencia es segura
 # Qué hace
 
 ```
- ⚠ course · id 12 · topics: se quita 1 elemento · línea 2
+ AVISO  course · id 12 · topics: se quita 1 elemento · línea 2
 
    Quitado       Continuous integration
    Añadido       Containers
@@ -116,7 +118,7 @@ incumplen, la comprobación falla. Las excepciones se escriben en la migración 
 | Pieza | Tecnología | Por qué |
 |---|---|---|
 | Núcleo | Java 21 | Es donde viven Flyway y la mayoría de los proyectos que lo usan |
-| Migraciones | Flyway de código abierto, 12 y 13 | Se ejecuta el del propio proyecto, así que hace lo mismo que en producción |
+| Migraciones | Flyway de código abierto, 12 y 13 | La librería usa el del propio proyecto; la acción lleva el suyo, la 12.11.0 |
 | Servidores | Testcontainers, Docker | Copias idénticas de un servidor congelado; no se puede apuntar a una base real |
 | Autoría de cada cambio | Decodificación lógica del WAL | Es el registro que escribe PostgreSQL, no una interpretación del SQL |
 | Pruebas del usuario | Extensión de JUnit 5 y 6 | Permite dejar fijado lo que debe hacer una migración |

@@ -186,7 +186,8 @@ una garantía.
 - Con tablas vacías no puede probar nada. Las filas inventadas solo enseñan qué tipo de efecto cabe
   esperar.
 - La vuelta atrás se comprueba con los datos de la vista previa. Con otras filas podría no servir.
-- PostgreSQL 15 a 19 y migraciones SQL o Java de Flyway de código abierto. Ni Liquibase ni MySQL.
+- PostgreSQL 15 a 19 y migraciones SQL o Java de Flyway de código abierto. Ni Liquibase ni MySQL. La
+  acción lleva su propio Flyway, el 12.11.0; la librería usa el tuyo.
 - No sigue objetos grandes, tablas foráneas ni nada que esté fuera de la base de datos.
 - Las migraciones que necesitan un superusuario fallan, salvo que lo permitas.
 - En Docker Desktop (Windows y macOS) no se puede aislar el contenedor de internet.

@@ -183,7 +183,8 @@ like an address, a card, a token or a document number. This is a help, not a gua
 - With empty tables it cannot prove anything. The invented rows only show what kind of effect to
   expect.
 - The undo script is checked with the data of the preview. With other rows it may not be right.
-- PostgreSQL 15 to 19 and SQL or Java migrations of open source Flyway. No Liquibase, no MySQL.
+- PostgreSQL 15 to 19 and SQL or Java migrations of open source Flyway. No Liquibase, no MySQL. The
+  action brings its own Flyway, 12.11.0; the library uses yours.
 - It does not follow large objects, foreign tables or anything outside the database.
 - Migrations that need a superuser fail unless you allow it.
 - On Docker Desktop (Windows and macOS) the container cannot be isolated from the internet.
