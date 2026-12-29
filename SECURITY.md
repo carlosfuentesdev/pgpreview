@@ -20,7 +20,10 @@ as hostile.
 - The action refuses to run on `pull_request_target`, and does not comment on pull requests from
   forks in the single-job mode. The two-workflow mode comments without running anything from the
   fork. There, the author of the fork could alter the report itself, and the comment says so.
-- The options are read from the base branch, so a pull request cannot relax its own rules. The
+- The options are read from the base branch, so a pull request cannot relax its own rules. If the
+  base branch has no options file yet, the one in the pull request is used and the comment says so.
+  Its author then chooses the image and the rules, but `superuser: true` and `isolated: false` are
+  refused. The `bootstrap` files, which run as superuser, always come from the base branch. The
   exceptions written in a migration are always shown in the comment.
 - Hiding personal data is a help, not a guarantee. Do not feed the preview with production data.
 - The undo script holds the real values. It is only written if you ask for it.

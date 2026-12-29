@@ -33,6 +33,10 @@ class SqlTest {
     assertEquals(Map.of("status", List.of("a", "it's"), "kind", List.of("k")), Sql.literals("WHERE status IN ('a', 'it''s') AND \"kind\" = 'k'"));
     assertEquals(List.of("free", "lent"), Sql.literals("CHECK ((status = ANY (ARRAY['free'::text, 'lent'::text])))").get("status"));
     Sql.literals("a = '" + "x''".repeat(200_000) + "'");
+    // The undo script carries rows, and its messages must not.
+    assertEquals("UPDATE public.t", Sql.withoutValues("UPDATE public.t SET name = 'Juan' WHERE id = 1"));
+    assertEquals("DELETE FROM public.t", Sql.withoutValues("DELETE FROM public.t WHERE name = 'Juan'"));
+    assertEquals("INSERT INTO public.t (id, name)", Sql.withoutValues("INSERT INTO public.t (id, name) OVERRIDING SYSTEM VALUE VALUES\n  (1, 'Juan')"));
   }
 
   @Test

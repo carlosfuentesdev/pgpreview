@@ -515,12 +515,11 @@ public final class Engine {
         try (Statement st = c.createStatement()) {
           boolean result = st.execute(x.sql());
           if (!result && x.rows() >= 0 && st.getUpdateCount() != x.rows()) {
-            reasons.add("A row could not be found again: " + Sql.brief(x.sql(), 60).split(" WHERE ")[0]);
+            reasons.add("A row could not be found again: " + Sql.withoutValues(x.sql()));
             break;
           }
         } catch (SQLException e) {
-          String what = Sql.brief(x.sql(), 90).split(" (?:SET|VALUES|WHERE|OVERRIDING) ")[0];
-          reasons.add(what + ": " + String.valueOf(e.getMessage()).split("\n")[0].replaceFirst("^ERROR: ", ""));
+          reasons.add(Sql.withoutValues(x.sql()) + ": " + String.valueOf(e.getMessage()).split("\n")[0].replaceFirst("^ERROR: ", ""));
           break;
         }
       }

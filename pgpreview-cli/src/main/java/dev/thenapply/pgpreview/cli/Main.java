@@ -23,6 +23,8 @@ public final class Main {
   /** A job summary takes 1 MiB, in bytes. */
   private static final int SUMMARY = 300_000;
   private static final long MAX_REPORT = 40_000_000;
+  /** Next to the report when the options were not on the base branch, for the "comment" command. */
+  private static final String PROPOSED = "options-from-pull-request";
 
   private static final String HELP = """
       pgpreview: see what a PostgreSQL migration really changes. It needs Docker.
@@ -107,9 +109,12 @@ public final class Main {
     Path head = root(o, "head");
     Path base = root(o, "base");
     String file = o.getOrDefault("config", Config.FILE);
-    // The options come from the base, so that a pull request cannot relax its own rules.
+    // The options come from the base, so that a pull request cannot relax its own rules. Only a project
+    // that has none there yet uses those of the pull request, and the comment says so.
     Path options = Folders.inside(base, file);
-    if (options == null) options = Folders.inside(head, file);
+    boolean own = options != null;
+    if (!own) options = Folders.inside(head, file);
+    boolean proposed = !own && options != null;
     if (options == null && o.containsKey("config")) throw new Usage("There is no " + file);
     Config c = Config.read(options);
     String language = o.getOrDefault("language", c.text("language", "en"));
@@ -134,8 +139,19 @@ public final class Main {
       return 0;
     }
 
+    if (proposed) {
+      // Nobody has reviewed them yet, so they cannot lower the protection of the machine that runs this.
+      if (Boolean.TRUE.equals(c.flag("superuser"))) throw new Usage("\"superuser: true\" has to be in " + file + " on the base branch first: a pull request cannot give it to itself");
+      if (Boolean.FALSE.equals(c.flag("isolated"))) throw new Usage("\"isolated: false\" has to be in " + file + " on the base branch first: a pull request cannot give it to itself");
+    }
+    if (o.containsKey("report")) {
+      Path mark = Path.of(o.get("report")).resolveSibling(PROPOSED);
+      if (proposed) Files.writeString(mark, "");
+      else Files.deleteIfExists(mark);
+    }
+
     var b = PgPreview.builder().baseline(before.toArray(Path[]::new)).candidate(after.toArray(Path[]::new))
-        .bootstrap(files(base, head, c.list("bootstrap"))).seed(files(base, head, c.list("seed")))
+        .bootstrap(bootstrap(base, c.list("bootstrap"))).seed(files(base, head, c.list("seed")))
         .roles(c.list("roles").toArray(String[]::new)).schemas(c.list("schemas").toArray(String[]::new))
         .timeout(Duration.ofSeconds(c.seconds())).rules(c.rules());
     if (c.text("image", null) != null) b.image(c.text("image", null));
@@ -156,13 +172,18 @@ public final class Main {
     if (o.containsKey("undo") && real.undo().status() == PreviewReport.UndoStatus.VERIFIED) {
       Files.writeString(Path.of(o.get("undo")), String.join(";\n\n", real.undo().script()) + ";\n");
     }
-    show(o, Markdown.render(report, language, SUMMARY) + (java ? javaNote(language) : ""));
+    show(o, Markdown.render(report, language, SUMMARY) + (proposed ? proposedNote(language) : "") + (java ? javaNote(language) : ""));
     output("changed", "true");
     boolean bad = report.failure() != null || !report.violations().isEmpty();
     output("passed", String.valueOf(!bad));
     if (report.failure() != null) notice("The migration fails: " + report.failure().message());
     for (var v : report.violations()) notice("Rule broken: " + v.rule() + (v.table() == null ? "" : " on " + v.table()));
     return bad ? 1 : 0;
+  }
+
+  private static String proposedNote(String language) {
+    return language.equals("es") ? "\n<sub>Las opciones salen de esta PR, porque la rama base aún no tiene fichero de opciones: las ha elegido su autor.</sub>\n"
+        : "\n<sub>The options come from this pull request, because the base branch has no options file yet: its author chose them.</sub>\n";
   }
 
   private static String javaNote(String language) {
@@ -186,13 +207,24 @@ public final class Main {
     return out;
   }
 
-  /** The base copy when there is one: these files prepare the database as it is before the change. */
+  /** The base copy when there is one: the seed prepares the database as it is before the change. */
   private static Path[] files(Path base, Path head, List<String> names) {
     List<Path> out = new ArrayList<>();
     for (String n : names) {
       Path p = Folders.inside(base, n);
       if (p == null) p = Folders.inside(head, n);
       if (p == null) throw new Usage("The file does not exist: " + n);
+      out.add(p);
+    }
+    return out.toArray(Path[]::new);
+  }
+
+  /** These run as superuser, so only the reviewed copy will do. */
+  private static Path[] bootstrap(Path base, List<String> names) {
+    List<Path> out = new ArrayList<>();
+    for (String n : names) {
+      Path p = Folders.inside(base, n);
+      if (p == null) throw new Usage("The bootstrap file " + n + " has to be on the base branch first, because it runs as superuser");
       out.add(p);
     }
     return out.toArray(Path[]::new);
@@ -246,7 +278,7 @@ public final class Main {
       }
     }
     String body = none ? (language.equals("es") ? "### pgpreview\n\nEsta PR ya no añade migraciones.\n" : "### pgpreview\n\nThis pull request no longer adds migrations.\n")
-        : Markdown.render(report, language, COMMENT);
+        : Markdown.render(report, language, COMMENT) + (Files.exists(file.resolveSibling(PROPOSED)) ? proposedNote(language) : "");
     if (fork) {
       body += language.equals("es") ? "\n<sub>La PR viene de un fork: su autor podría haber alterado este informe.</sub>\n"
           : "\n<sub>This pull request comes from a fork, so its author could have altered this report.</sub>\n";
