@@ -22,9 +22,9 @@ class SqlTest {
     assertFalse(Sql.worksOnRows("select 1"));
     assertTrue(Sql.needsRows("alter table t alter column a type int using a::int"));
     assertFalse(Sql.needsRows("alter table t add column a int"));
-    assertEquals("Od d", Sql.target("UPDATE ONLY public.\"Od d\" SET a = 1"));
-    assertEquals("t", Sql.target("DELETE FROM app.T WHERE a = 1"));
-    assertNull(Sql.target("ALTER TABLE t ADD x int"));
+    assertEquals("Od d", Sql.withoutValues("UPDATE ONLY public.\"Od d\" SET a = 1"));
+    assertEquals("t", Sql.withoutValues("DELETE FROM app.T WHERE a = 1"));
+    assertNull(Sql.withoutValues("ALTER TABLE t ADD x int"));
     assertEquals("SELECT '-- no' , 1", Sql.brief("SELECT '-- no' /* yes */, 1;", 100));
   }
 
@@ -34,9 +34,9 @@ class SqlTest {
     assertEquals(List.of("free", "lent"), Sql.literals("CHECK ((status = ANY (ARRAY['free'::text, 'lent'::text])))").get("status"));
     Sql.literals("a = '" + "x''".repeat(200_000) + "'");
     // The undo script carries rows, and its messages must not.
-    assertEquals("UPDATE public.t", Sql.target("UPDATE public.t SET name = 'Juan' WHERE id = 1"));
-    assertEquals("DELETE FROM public.t", Sql.target("DELETE FROM public.t WHERE name = 'Juan'"));
-    assertEquals("INSERT INTO public.t (id, name)", Sql.target("INSERT INTO public.t (id, name) OVERRIDING SYSTEM VALUE VALUES\n  (1, 'Juan')"));
+    assertEquals("UPDATE public.t", Sql.withoutValues("UPDATE public.t SET name = 'Juan' WHERE id = 1"));
+    assertEquals("DELETE FROM public.t", Sql.withoutValues("DELETE FROM public.t WHERE name = 'Juan'"));
+    assertEquals("INSERT INTO public.t (id, name)", Sql.withoutValues("INSERT INTO public.t (id, name) OVERRIDING SYSTEM VALUE VALUES\n  (1, 'Juan')"));
   }
 
   @Test
