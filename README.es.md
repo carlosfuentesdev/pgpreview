@@ -39,8 +39,6 @@ en una tabla con mucho uso. Se complementan bien con esta.
 
 ## Inicio rápido
 
-> La versión 0.1.0 aún no está disponible: lo que sigue funcionará cuando se publique.
-
 ```yaml
 # .github/workflows/migrations.yml
 name: migrations
