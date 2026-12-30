@@ -39,8 +39,6 @@ together with this.
 
 ## Quick start
 
-> Version 0.1.0 is not available yet: what follows will work when it is published.
-
 ```yaml
 # .github/workflows/migrations.yml
 name: migrations
