@@ -31,5 +31,5 @@ as hostile.
 Releases are built by GitHub Actions and carry an attestation of where they come from:
 
 ```bash
-gh attestation verify pgpreview-cli-0.1.0-all.jar --repo carlosfuentesdev/pgpreview
+gh attestation verify pgpreview-cli-0.1.1-all.jar --repo carlosfuentesdev/pgpreview
 ```

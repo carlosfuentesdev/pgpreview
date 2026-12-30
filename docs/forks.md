@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: carlosfuentesdev/pgpreview@v0.1.0
+      - uses: carlosfuentesdev/pgpreview@v0.1.1
         with:
           comment: false
           upload: true
@@ -43,7 +43,7 @@ jobs:
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     steps:
-      - uses: carlosfuentesdev/pgpreview@v0.1.0
+      - uses: carlosfuentesdev/pgpreview@v0.1.1
 ```
 
 It finds the pull request by asking GitHub, not by reading it from the result. Even so, the author

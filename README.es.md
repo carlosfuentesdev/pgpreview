@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: carlosfuentesdev/pgpreview@v0.1.0
+      - uses: carlosfuentesdev/pgpreview@v0.1.1
         with: {language: es}
 ```
 
@@ -137,7 +137,7 @@ migración, hay una extensión que funciona con JUnit 5 y 6:
 <dependency>
   <groupId>dev.thenapply</groupId>
   <artifactId>pgpreview-junit</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <scope>test</scope>
 </dependency>
 ```
