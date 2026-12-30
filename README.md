@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: carlosfuentesdev/pgpreview@v0.1.0
+      - uses: carlosfuentesdev/pgpreview@v0.1.1
 ```
 
 It needs a Linux runner with Docker and Java 21 or later; GitHub's have both. With one
@@ -136,7 +136,7 @@ extension that works with JUnit 5 and 6:
 <dependency>
   <groupId>dev.thenapply</groupId>
   <artifactId>pgpreview-junit</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <scope>test</scope>
 </dependency>
 ```

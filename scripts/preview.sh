@@ -14,8 +14,11 @@ fi
 if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
   echo "::add-mask::$auth"
-  # Through the environment, so that the token is not in the list of processes.
-  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+  # Through the environment, so that the token is not in the list of processes. The empty value drops
+  # the header that actions/checkout leaves by default: GitHub answers 400 if it gets two.
+  header="http.$GITHUB_SERVER_URL/.extraheader"
+  GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="$header" GIT_CONFIG_VALUE_0='' \
+    GIT_CONFIG_KEY_1="$header" GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $auth" \
     git -c credential.helper= fetch --quiet --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$base"
 fi
 rm -rf "$work/base"

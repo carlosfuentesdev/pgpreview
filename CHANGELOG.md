@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.1.1 - 2026-12-30
+
+- Fixed: the action stopped with the default options of `actions/checkout`, because git sent the
+  credentials twice. In 0.1.0 it only works with `persist-credentials: false`.
+- The library and the JUnit extension have not changed.
+
 ## 0.1.0 - 2026-12-30
 
 First version.
