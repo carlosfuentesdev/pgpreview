@@ -41,6 +41,11 @@ jobs:
           shellcheck scripts/*.sh evaluation/*.sh
           # What Maven Central will ask for, without signing or sending anything.
           mvn -B -q -ntp -Prelease -Dgpg.skip -DskipTests -DskipITs package
+          # The addresses that Maven Central will show, which cannot be corrected once published.
+          for module in pgpreview pgpreview-junit; do
+            test "$(grep -Fc 'https://github.com/carlosfuentesdev/pgpreview</url>' "$module/target/.flattened-pom.xml")" = 2
+            grep -Fq '<connection>scm:git:https://github.com/carlosfuentesdev/pgpreview.git</connection>' "$module/target/.flattened-pom.xml"
+          done
       - if: matrix.jar
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: cli, path: pgpreview-cli/target/pgpreview-cli-*-all.jar, retention-days: 3}
